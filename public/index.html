@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>What Do I Draw? - Daily Drawing Prompts</title>
     <meta name="description" content="Get daily creative drawing prompts. Generate random prompts with mood filters for your art practice.">
+    <!--SERVER_META-->
     <!-- Favicon -->
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
     <link rel="apple-touch-icon" sizes="256x256" href="webclip-256.png">
@@ -34,7 +35,7 @@
     <!-- Top Navigation Bar -->
     <header class="top-bar">
         <div class="logo-section">
-            <a href="#" onclick="showView('daily'); return false;" class="logo-link">
+            <a href="/" onclick="showView('daily'); return false;" class="logo-link">
                 <img src="wdid-logo.png" alt="What Do I Draw?" class="site-logo">
             </a>
         </div>
@@ -58,7 +59,7 @@
         <div class="controls-section" id="controls-section">
             <!-- Scene Toggle -->
             <div class="control-group">
-                <label class="control-label">SCENE</label>
+                <label class="control-label" for="includeScene" title="Add a place to the prompt">ADD A PLACE</label>
                 <label class="toggle-switch">
                     <input type="checkbox" id="includeScene">
                     <span class="toggle-slider"></span>
@@ -67,7 +68,7 @@
             
             <!-- Vibe Dropdown -->
             <div class="control-group">
-                <label class="control-label">VIBE</label>
+                <label class="control-label" for="mood" title="The mood of the prompt">VIBE</label>
                 <div class="pill-dropdown">
                     <select id="mood" class="pill-select mood-select">
                         <option value="none">Any</option>
@@ -84,20 +85,20 @@
             
             <!-- Critters Dropdown -->
             <div class="control-group">
-                <label class="control-label">ANIMALS</label>
+                <label class="control-label" for="animalRarity" title="How often animals show up">ANIMALS</label>
                 <div class="pill-dropdown">
                     <select id="animalRarity" class="pill-select critters-select">
                         
                         <option value="Some">Some Critters</option>
-                        <option value="None">Vegan</option>
-                        <option value="Only">All the Animals</option>
+                        <option value="None">No Critters</option>
+                        <option value="Only">Only Critters</option>
                     </select>
                 </div>
             </div>
             
             <!-- Stuff & Things Dropdown -->
             <div class="control-group">
-                <label class="control-label">STUFF & THINGS</label>
+                <label class="control-label" for="objectRarity" title="How often objects show up">STUFF &amp; THINGS</label>
                 <div class="pill-dropdown">
                     <select id="objectRarity" class="pill-select stuff-select">
                         
@@ -127,17 +128,17 @@
                     </a>
                 </div>
                 
-                <button class="random-button" onclick="showView('random')">
+                <button class="random-button">
                     <span class="material-symbols-outlined">autorenew</span>
                     <span>RANDOM IDEA</span>
                 </button>
             </div>
             
             <div class="action-buttons">
-                <button class="icon-btn" onclick="showView('archive')" title="View Archive">
+                <button class="icon-btn" title="Past prompts" aria-label="Past prompts">
                     <span class="material-symbols-outlined">history</span>
                 </button>
-                <button class="icon-btn" onclick="sharePrompt('daily')" title="Share">
+                <button class="icon-btn" title="Share" aria-label="Share">
                     <span class="material-symbols-outlined">share</span>
                 </button>
             </div>
@@ -152,62 +153,33 @@
                         <div class="loader">Loading prompt...</div>
                     </div>
                     <a href="https://cara.app/search?q=WDID" target="_blank" rel="noopener noreferrer" class="hashtag-link">
-                        View #WDID inspired art on Cara.app
+                        See #WDID art on Cara
                     </a>
                 </div>
                 
-                <button class="random-button" onclick="generateRandom()">
+                <button class="random-button">
                     <span class="material-symbols-outlined">autorenew</span>
                     <span>GENERATE ANOTHER</span>
                 </button>
             </div>
             
             <div class="action-buttons">
-                <button class="icon-btn" onclick="showView('daily')" title="Today's Prompt">
+                <button class="icon-btn" title="Today's prompt" aria-label="Today's prompt">
                     <span class="material-symbols-outlined">today</span>
                 </button>
-                <button class="icon-btn" onclick="showView('archive')" title="View Archive">
+                <button class="icon-btn" title="Past prompts" aria-label="Past prompts">
                     <span class="material-symbols-outlined">history</span>
                 </button>
-                <button class="icon-btn" onclick="sharePrompt('random')" title="Share">
+                <button class="icon-btn" title="Share" aria-label="Share">
                     <span class="material-symbols-outlined">share</span>
                 </button>
             </div>
         </section>
         
-        <!-- Archive View -->
-        <section id="archive-view" class="view">
-            <div class="archive-header">
-                <h2>PAST PROMPTS</h2>
-                <div class="archive-nav">
-                    <button class="icon-btn" onclick="showView('daily')" title="Today's Prompt">
-                        <span class="material-symbols-outlined">today</span>
-                    </button>
-                    <button class="icon-btn" onclick="showView('random')" title="Random Generator">
-                        <span class="material-symbols-outlined">autorenew</span>
-                    </button>
-                </div>
-            </div>
-            
-            <!-- Pagination Controls -->
-            <div class="archive-pagination">
-                <button class="archive-page-btn" id="archivePrevBtn" onclick="loadArchivePage('prev')" disabled>
-                    <span class="material-symbols-outlined">chevron_left</span>
-                    Previous
-                </button>
-                <span id="archivePageInfo">Page 1</span>
-                <button class="archive-page-btn" id="archiveNextBtn" onclick="loadArchivePage('next')">
-                    Next
-                    <span class="material-symbols-outlined">chevron_right</span>
-                </button>
-            </div>
-            
-            <div id="archive-list" class="archive-grid loading">
-                <div class="loader">Loading archive...</div>
-            </div>
-        </section>
         
     </div>
+
+    <!--SERVER_FOOTER-->
 
     <script src="app.js"></script>
 </body>

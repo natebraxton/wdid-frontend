@@ -1,5 +1,6 @@
 // API Configuration
-const API_URL = 'https://wdid-api-production.up.railway.app';
+// The server sets window.WDID_API; the fallback is production
+const API_URL = window.WDID_API || 'https://wdid-api-production.up.railway.app';
 
 // State
 let currentDailyPrompt = null;
@@ -24,6 +25,12 @@ function generateBackgroundColor() {
 
 // View Navigation
 function showView(viewName) {
+    // Past prompts have their own page now
+    if (viewName === 'archive') {
+        window.location.href = '/archive';
+        return;
+    }
+
     // Hide all views
     document.querySelectorAll('.view').forEach(view => {
         view.classList.remove('active');
@@ -43,17 +50,6 @@ function showView(viewName) {
         if (bgColor) {
             document.body.style.backgroundColor = bgColor;
         }
-    } else if (viewName === 'archive') {
-        // Set dark background for archive view
-        document.body.style.backgroundColor = '#353535';
-    }
-    
-    // Load data if needed
-    if (viewName === 'archive') {
-        currentArchivePage = 1; // Reset to page 1
-        if (!document.querySelector('.archive-item')) {
-            loadArchive();
-        }
     }
     
     if (viewName === 'random') {
@@ -68,9 +64,10 @@ function showView(viewName) {
 // Load Daily Prompt
 async function loadDailyPrompt() {
     const container = document.getElementById('daily-prompt');
+    // No loading message here: the server already put today's prompt in the
+    // page (or the "Loading" text, if it couldn't reach the API)
     container.classList.add('loading');
-    container.querySelector('.prompt-content').innerHTML = '<div class="loader">Loading today\'s prompt...</div>';
-    
+
     try {
         const response = await fetch(`${API_URL}/api/daily`);
         const data = await response.json();
@@ -85,7 +82,7 @@ async function loadDailyPrompt() {
             // Never fall back to browser local time — it may be a different date
             const hashtag = data.hashtag || '#WDID';
             currentDailyHashtag = hashtag;  // Store for share function
-            hashtagLink.textContent = `View ${hashtag} on Cara.app`;
+            hashtagLink.textContent = `See ${hashtag} art on Cara`;
             hashtagLink.href = `https://cara.app/search?q=${encodeURIComponent(hashtag.replace('#', ''))}`;
             hashtagLink.style.display = 'block';
         } else {
@@ -225,94 +222,6 @@ function searchWord(word) {
     window.open(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(word)}`, '_blank');
 }
 
-// Archive pagination state
-let currentArchivePage = 1;
-const archiveItemsPerPage = 12;
-let totalArchivePages = 1;
-
-// Load Archive with pagination
-async function loadArchive() {
-    const container = document.getElementById('archive-list');
-    container.classList.add('loading');
-    container.innerHTML = '<div class="loader">Loading archive...</div>';
-    
-    try {
-        const response = await fetch(`${API_URL}/api/archive`);
-        const allData = await response.json();
-        
-        if (response.ok && allData.length > 0) {
-            // Calculate pagination
-            totalArchivePages = Math.ceil(allData.length / archiveItemsPerPage);
-            displayArchivePage(allData);
-        } else {
-            container.innerHTML = '<p style="text-align: center; color: var(--dark-teal); opacity: 0.6;">No archived prompts yet!</p>';
-        }
-    } catch (error) {
-        container.innerHTML = '<p style="text-align: center; color: var(--coral);">Couldn\'t load archive.</p>';
-        console.error('Error loading archive:', error);
-    } finally {
-        container.classList.remove('loading');
-    }
-}
-
-// Display specific page of archive
-function displayArchivePage(allData) {
-    const container = document.getElementById('archive-list');
-    const startIndex = (currentArchivePage - 1) * archiveItemsPerPage;
-    const endIndex = startIndex + archiveItemsPerPage;
-    const pageData = allData.slice(startIndex, endIndex);
-    
-    container.innerHTML = pageData.map(prompt => {
-        const bgColor = prompt.background_color || prompt.backgroundColor || '#2563EB';
-        // Append T12:00 to prevent UTC midnight from shifting the date back a day
-        const dateStr = typeof prompt.date === 'string' ? prompt.date.split('T')[0] : prompt.date;
-        const date = new Date(dateStr + 'T12:00:00').toLocaleDateString('en-US', { 
-            weekday: 'short', 
-            month: 'short', 
-            day: 'numeric', 
-            year: 'numeric' 
-        });
-        const hashtag = prompt.hashtag || '#WDID';
-        const searchUrl = `https://cara.app/search?q=${encodeURIComponent(hashtag.replace('#', ''))}`;
-        
-        return `
-            <a href="${searchUrl}" target="_blank" rel="noopener noreferrer" class="archive-item" style="background-color: ${bgColor};">
-                <div class="archive-date">${date}</div>
-                <div class="archive-prompt">${prompt.prompt}</div>
-                <div class="archive-hashtag">${hashtag}</div>
-            </a>
-        `;
-    }).join('');
-    
-    // Update pagination controls
-    updateArchivePagination();
-    
-    // Store all data for navigation
-    window.archiveData = allData;
-}
-
-// Update pagination button states
-function updateArchivePagination() {
-    document.getElementById('archivePageInfo').textContent = `Page ${currentArchivePage} of ${totalArchivePages}`;
-    document.getElementById('archivePrevBtn').disabled = currentArchivePage === 1;
-    document.getElementById('archiveNextBtn').disabled = currentArchivePage === totalArchivePages;
-}
-
-// Navigate archive pages
-function loadArchivePage(direction) {
-    if (direction === 'prev' && currentArchivePage > 1) {
-        currentArchivePage--;
-    } else if (direction === 'next' && currentArchivePage < totalArchivePages) {
-        currentArchivePage++;
-    }
-    
-    if (window.archiveData) {
-        displayArchivePage(window.archiveData);
-        // Scroll to top of archive
-        document.getElementById('archive-view').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-}
-
 // Share Prompt
 async function sharePrompt(type) {
     const promptElement = type === 'daily' 
@@ -335,19 +244,21 @@ async function sharePrompt(type) {
     promptText = promptText.toLowerCase();
     
     // Different share text for daily vs random
+    // The daily prompt links to its own page, which has a share image
+    const shareUrl = type === 'daily' && currentDailyPrompt?.date
+    ? `https://whatdoidraw.com/prompt/${String(currentDailyPrompt.date).split('T')[0]}`
+    : 'https://whatdoidraw.com';
+
     const shareText = type === 'daily'
-    ? `Today you should draw ${promptText}. \u270F\uFE0F
-
-Get more ideas → whatdoidraw.com ${currentDailyHashtag || '#WDID'}`
-    : `Can you draw ${promptText}? \u270F\uFE0F
-
-Get more ideas → whatdoidraw.com #WDID`;
+    ? `Today you should draw ${promptText}. \u270F\uFE0F ${currentDailyHashtag || '#WDID'}`
+    : `Can you draw ${promptText}? \u270F\uFE0F #WDID`;
     
     // Try native share first (mobile)
     if (navigator.share) {
         try {
             await navigator.share({
-                text: shareText
+                text: shareText,
+                url: shareUrl
             });
         } catch (err) {
             // User cancelled or share panel closed — that's fine, do nothing
@@ -357,7 +268,7 @@ Get more ideas → whatdoidraw.com #WDID`;
         }
     } else {
         // No native share (desktop browsers) — copy to clipboard instead
-        copyToClipboard(shareText);
+        copyToClipboard(`${shareText}\n\n${shareUrl}`);
     }
 }
 
@@ -419,8 +330,10 @@ document.addEventListener('DOMContentLoaded', () => {
 const dailyRandomBtn = document.querySelector('#daily-view .random-button');
 if (dailyRandomBtn) {
     dailyRandomBtn.addEventListener('click', () => {
+        // showView generates the first idea; after that, get a fresh one
+        const hadPrompt = Boolean(currentRandomPrompt);
         showView('random');
-        generateRandom();
+        if (hadPrompt) generateRandom();
     });
 }
 
@@ -453,26 +366,6 @@ randomActionBtns.forEach(btn => {
         btn.addEventListener('click', () => sharePrompt('random'));
     }
 });
-
-// Archive view buttons (today + random)
-const archiveActionBtns = document.querySelectorAll('#archive-view .archive-nav .icon-btn');
-archiveActionBtns.forEach(btn => {
-    const icon = btn.querySelector('.material-symbols-outlined')?.textContent.trim();
-    if (icon === 'today') {
-        btn.addEventListener('click', () => showView('daily'));
-    } else if (icon === 'autorenew') {
-        btn.addEventListener('click', () => {
-            showView('random');
-            generateRandom();
-        });
-    }
-});
-
-// Archive pagination
-const archivePrevBtn = document.getElementById('archivePrevBtn');
-const archiveNextBtn = document.getElementById('archiveNextBtn');
-if (archivePrevBtn) archivePrevBtn.addEventListener('click', () => loadArchivePage('prev'));
-if (archiveNextBtn) archiveNextBtn.addEventListener('click', () => loadArchivePage('next'));
 
 // Mobile settings toggle
 const mobileToggle = document.querySelector('.mobile-settings-toggle');
