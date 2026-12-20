@@ -1,13 +1,16 @@
-// Share images (Open Graph) for prompts: 1200x630 PNG, drawn as SVG and
-// rendered with resvg. Fonts and the scribble overlay are in /og-assets so this works on any host.
+// Share images (Open Graph) for prompts: 1200x630 PNG in the Color Wall look, drawn as SVG
+// and rendered with resvg. Fonts (Allo, Permanent Marker) and the scribble overlay are in
+// /og-assets so this works on any host.
 
 const fs = require('fs');
 const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
+const colors = require('./lib/colors');
 
 const FONT_FILES = [
-  path.join(__dirname, 'og-assets', 'Inter-Bold.ttf'),
-  path.join(__dirname, 'og-assets', 'Inter-Black.ttf')
+  path.join(__dirname, 'og-assets', 'Allo-ExtraBold.otf'),
+  path.join(__dirname, 'og-assets', 'Allo-Bold.otf'),
+  path.join(__dirname, 'og-assets', 'PermanentMarker-Regular.ttf')
 ];
 const LOGO = 'data:image/png;base64,' +
   fs.readFileSync(path.join(__dirname, 'public', 'wdid-logo.png')).toString('base64');
@@ -22,11 +25,7 @@ function escapeXml(text) {
     .replace(/"/g, '&quot;');
 }
 
-function titleCase(text) {
-  return String(text || '').replace(/\b\w/g, c => c.toUpperCase());
-}
-
-// Greedy word wrap by an average character width for Inter Black
+// Greedy word wrap by an average character width for Allo ExtraBold
 function wrap(text, maxChars) {
   const lines = [];
   let line = '';
@@ -42,36 +41,54 @@ function wrap(text, maxChars) {
   return lines;
 }
 
-// Largest font size that fits the prompt in 3 lines inside the card
+// Largest size that fits the prompt in 3 lines inside the flyer
 function fitText(text) {
-  const innerWidth = 900;
-  for (const size of [80, 72, 64, 56, 50, 44, 40]) {
-    const lines = wrap(text, Math.floor(innerWidth / (size * 0.62)));
+  const width = 800;
+  for (const size of [84, 76, 68, 60, 54, 48, 42]) {
+    const lines = wrap(text, Math.floor(width / (size * 0.56)));
     if (lines.length <= 3) return { size, lines };
   }
-  return { size: 40, lines: wrap(text, Math.floor(innerWidth / (40 * 0.62))).slice(0, 4) };
+  return { size: 42, lines: wrap(text, Math.floor(width / (42 * 0.56))).slice(0, 4) };
 }
 
-function promptSvg({ prompt, label, hashtag, color }) {
-  const { size, lines } = fitText(titleCase(prompt));
-  const lineHeight = Math.round(size * 1.15);
-  const cardTop = 150, cardHeight = 400;
-  const textTop = cardTop + 70 + (cardHeight - 120 - lines.length * lineHeight) / 2 + size * 0.8;
-
+function promptSvg({ prompt, kicker, hashtag, id, date, color }) {
+  const wall = colors.wallColor(color);
+  const shade = colors.shadeFor(color);
+  const { size, lines } = fitText(prompt);
+  const lineHeight = Math.round(size * 1.06);
+  const top = 250;
   const text = lines.map((line, i) =>
-    `<tspan x="600" y="${Math.round(textTop + i * lineHeight)}">${escapeXml(line)}</tspan>`
-  ).join('');
+    `<tspan x="130" y="${top + Math.round(size * 0.82) + i * lineHeight}">${escapeXml(line)}</tspan>`).join('');
+  const stampDate = date ? `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(2, 4)}` : '';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="${escapeXml(color)}"/>
-  <image href="${SCRIBBLES}" x="0" y="-10" width="1200" height="675" preserveAspectRatio="xMidYMid slice"/>
-  <image href="${LOGO}" x="420" y="24" width="360" height="90"/>
-  <g transform="rotate(-1.2 600 350)">
-    <rect x="${80 + 12}" y="${cardTop + 12}" width="1040" height="${cardHeight}" rx="24" fill="#000000" fill-opacity="0.3"/>
-    <rect x="80" y="${cardTop}" width="1040" height="${cardHeight}" rx="24" fill="#ffffff" stroke="#2e2e2e" stroke-width="6"/>
-    <text x="600" y="${cardTop + 52}" text-anchor="middle" font-family="Inter" font-weight="700" font-size="22" letter-spacing="1.5" fill="#969696">${escapeXml(label)}</text>
-    <text text-anchor="middle" font-family="Inter" font-weight="900" font-size="${size}" fill="#2e2e2e">${text}</text>
-    <text x="600" y="${cardTop + cardHeight - 34}" text-anchor="middle" font-family="Inter" font-weight="700" font-size="26" fill="#2e2e2e">${escapeXml(hashtag)}</text>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs><path id="ring" d="M0,0 m-62,0 a62,62 0 1,1 124,0 a62,62 0 1,1 -124,0"/></defs>
+  <rect width="1200" height="630" fill="${wall}"/>
+  <image href="${SCRIBBLES}" x="0" y="-10" width="1200" height="675" preserveAspectRatio="xMidYMid slice" opacity="0.9"/>
+  <g transform="rotate(-1.5 120 60)">
+    <rect x="64" y="34" width="260" height="66" fill="#FBFBF7"/>
+    <image href="${LOGO}" x="80" y="44" width="228" height="57"/>
+  </g>
+  <g transform="rotate(-1 600 370)">
+    <rect x="98" y="148" width="1004" height="440" fill="#000" fill-opacity="0.16"/>
+    <rect x="84" y="134" width="1004" height="440" fill="#FBFBF7"/>
+    <g transform="rotate(-6 180 134)"><rect x="130" y="118" width="120" height="32" fill="#FFFCE8" fill-opacity="0.9"/></g>
+    <g transform="rotate(5 960 134)"><rect x="900" y="118" width="120" height="32" fill="#FFFCE8" fill-opacity="0.9"/></g>
+    <g transform="rotate(-2 140 200)">
+      <rect x="124" y="176" width="${Math.round(kicker.length * 13.6) + 36}" height="46" fill="#F4D35E"/>
+      <text x="142" y="211" font-family="Permanent Marker" font-size="27" fill="#2E2E2E">${escapeXml(kicker)}</text>
+    </g>
+    <text font-family="Allo" font-weight="800" font-size="${size}" letter-spacing="-1" fill="${shade}">${text}</text>
+    <g transform="translate(130 ${top + Math.round(size * 0.82) + lines.length * lineHeight - 8})">
+      <rect x="0" y="0" width="${hashtag.length * 15 + 200}" height="40" fill="#F4D35E"/>
+      <text x="14" y="28" font-family="Allo" font-weight="700" font-size="21" letter-spacing="1.5" fill="#2E2E2E">POST IT WITH ${escapeXml(hashtag)}</text>
+    </g>
+    <g transform="translate(985 236) rotate(-12)" fill="${shade}" stroke="${shade}">
+      <circle r="80" fill="none" stroke-width="5"/><circle r="48" fill="none" stroke-width="2.5"/>
+      <text font-family="Allo" font-weight="700" font-size="12.5" letter-spacing="2.5" stroke="none"><textPath href="#ring">WHAT DO I DRAW · DAILY PROMPT · </textPath></text>
+      <text y="2" text-anchor="middle" font-family="Allo" font-weight="800" font-size="27" stroke="none">№${escapeXml(id ?? '')}</text>
+      <text y="24" text-anchor="middle" font-family="Allo" font-weight="700" font-size="13" letter-spacing="2" stroke="none">${stampDate}</text>
+    </g>
   </g>
 </svg>`;
 }
@@ -79,7 +96,7 @@ function promptSvg({ prompt, label, hashtag, color }) {
 function renderPromptImage(options) {
   const resvg = new Resvg(promptSvg(options), {
     fitTo: { mode: 'width', value: 1200 },
-    font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: 'Inter' }
+    font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: 'Allo' }
   });
   return resvg.render().asPng();
 }

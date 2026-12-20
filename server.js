@@ -1,5 +1,4 @@
 const express = require('express');
-const fs = require('fs');
 const path = require('path');
 const pages = require('./pages');
 const { renderPromptImage } = require('./og');
@@ -8,8 +7,6 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const API_URL = (process.env.API_URL || 'https://wdid-api-production.up.railway.app').replace(/\/$/, '');
 const { SITE_URL } = pages;
-
-const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
 
 // Today's date in US Eastern, the same "today" the API uses
 function todayET() {
@@ -41,74 +38,65 @@ async function apiGet(apiPath, ttlSeconds) {
   return value;
 }
 
+// A random prompt for the first paint of /random (not cached)
+async function apiRandom() {
+  const response = await fetch(API_URL + '/api/random', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ includeScene: false, filters: { animalRarity: 'Some', objectRarity: 'Some' } }),
+    signal: AbortSignal.timeout(5000)
+  });
+  if (!response.ok) throw new Error(`API /api/random returned ${response.status}`);
+  return response.json();
+}
+
 // A past day's prompt never changes; today's gets its "next" link tomorrow
 function promptTtl(date) {
   return date < todayET() ? 3600 : 60;
 }
 
-// ============================================
-// HOME PAGE: index.html with today's prompt filled in
-// ============================================
-
-// Today's prompt goes into the HTML, so search engines and link previews see
-// it. app.js then takes over as before.
-function renderHome(prompt) {
-  let html = INDEX_HTML.replace('<!--SERVER_FOOTER-->', pages.siteFooter({ source: 'home' }));
-
-  if (!prompt) {
-    return html.replace('<!--SERVER_META-->', pages.metaTags({
-      title: 'What Do I Draw? - Daily Drawing Prompts',
-      description: 'A new drawing prompt every day, plus a random prompt generator with mood filters.',
-      path: '/',
-      apiUrl: API_URL
-    }));
-  }
-
-  const text = pages.titleCase(prompt.prompt);
-  html = html
-    .replace('<!--SERVER_META-->', pages.metaTags({
-      title: 'What Do I Draw? - Daily Drawing Prompts',
-      description: `Today's drawing prompt: ${prompt.prompt.toLowerCase()}. A new prompt every day, plus a random prompt generator for when you need more ideas.`,
-      path: '/',
-      image: `/og/${prompt.date}.png`,
-      apiUrl: API_URL
-    }))
-    .replace('<body>', `<body style="background-color: ${pages.escapeHtml(prompt.background_color || '#2563EB')};">`)
-    .replace(
-      '<div class="loader">Loading today\'s prompt...</div>',
-      pages.escapeHtml(text)
-    )
-    .replace(
-      '<a id="daily-hashtag" href="#" target="_blank" rel="noopener noreferrer" class="hashtag-link" style="display: none;">\n                        View #WDID inspired art on Cara.app\n                    </a>',
-      `<a id="daily-hashtag" href="${pages.escapeHtml(pages.caraUrl(prompt.hashtag))}" target="_blank" rel="noopener noreferrer" class="hashtag-link">See ${pages.escapeHtml(prompt.hashtag)} art on Cara</a>`
-    );
-  return html;
+// Today's prompt with its previous/next dates
+async function todaysPrompt() {
+  const daily = await apiGet('/api/daily', 60);
+  if (!daily) return null;
+  const full = await apiGet(`/api/prompt/${daily.date}`, 60);
+  return full || daily;
 }
 
-app.get(['/', '/index.html'], async (req, res) => {
-  let prompt = null;
+// The newest prompts, for the "Older flyers" wall
+async function recentPrompts() {
   try {
-    prompt = await apiGet('/api/daily', 60);
+    const data = await apiGet('/api/prompts?page=1&limit=9', 300);
+    return data ? data.prompts : [];
   } catch (error) {
-    // The page still works: app.js loads the prompt in the browser
-    console.error('Home: could not load daily prompt:', error.message);
+    console.error('Recent prompts failed:', error.message);
+    return [];
   }
-  res.set('Cache-Control', 'public, max-age=60');
-  res.send(renderHome(prompt));
-});
+}
 
 // ============================================
-// PROMPT PAGES, ARCHIVE, AI POLICY
+// PAGES
 // ============================================
+
+app.get(['/', '/index.html'], async (req, res, next) => {
+  try {
+    const [prompt, older] = await Promise.all([todaysPrompt(), recentPrompts()]);
+    if (!prompt) return next(new Error('No daily prompt'));
+    res.set('Cache-Control', 'public, max-age=60');
+    res.send(pages.dayPage({ prompt, today: todayET(), older, apiUrl: API_URL }));
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.get('/prompt/:date', async (req, res, next) => {
   try {
     const { date } = req.params;
     if (!isValidDate(date)) return next();
-    const prompt = await apiGet(`/api/prompt/${date}`, promptTtl(date));
+    const [prompt, older] = await Promise.all([apiGet(`/api/prompt/${date}`, promptTtl(date)), recentPrompts()]);
     if (!prompt) return next();
     res.set('Cache-Control', `public, max-age=${promptTtl(date)}`);
-    res.send(pages.promptPage({ prompt, today: todayET(), apiUrl: API_URL }));
+    res.send(pages.dayPage({ prompt, today: todayET(), older, apiUrl: API_URL }));
   } catch (error) {
     next(error);
   }
@@ -117,10 +105,30 @@ app.get('/prompt/:date', async (req, res, next) => {
 app.get('/archive', async (req, res, next) => {
   try {
     const page = Math.max(parseInt(req.query.page) || 1, 1);
-    const data = await apiGet(`/api/prompts?page=${page}&limit=48`, 300);
+    const [data, daily] = await Promise.all([
+      apiGet(`/api/prompts?page=${page}&limit=24`, 300),
+      apiGet('/api/daily', 60).catch(() => null)
+    ]);
     if (!data || (page > 1 && data.prompts.length === 0)) return next();
     res.set('Cache-Control', 'public, max-age=300');
-    res.send(pages.archivePage({ data, apiUrl: API_URL }));
+    res.send(pages.archivePage({ data, wallHex: daily?.background_color || '#7C3AED', apiUrl: API_URL }));
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/random', async (req, res, next) => {
+  try {
+    let prompt;
+    try {
+      prompt = await apiRandom();
+    } catch (error) {
+      // The page still works: wall.js pulls a prompt in the browser
+      console.error('Random: first prompt failed:', error.message);
+      prompt = { prompt: 'Pull a new idea', background_color: '#DB2777' };
+    }
+    res.set('Cache-Control', 'no-store');
+    res.send(pages.randomPage({ prompt, apiUrl: API_URL }));
   } catch (error) {
     next(error);
   }
@@ -129,6 +137,12 @@ app.get('/archive', async (req, res, next) => {
 app.get('/ai-policy', (req, res) => {
   res.set('Cache-Control', 'public, max-age=3600');
   res.send(pages.aiPolicyPage({ apiUrl: API_URL }));
+});
+
+// Shared modules for the browser
+app.get(['/lib/titleCase.js', '/lib/colors.js'], (req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type('application/javascript').sendFile(path.join(__dirname, req.path));
 });
 
 // ============================================
@@ -147,9 +161,11 @@ app.get('/og/:date.png', async (req, res, next) => {
       const prompt = await apiGet(`/api/prompt/${date}`, promptTtl(date));
       if (!prompt) return next();
       png = renderPromptImage({
-        prompt: prompt.prompt,
-        label: `DAILY PROMPT · ${pages.formatDate(date, 'short').toUpperCase()}`,
+        prompt: pages.titleCaseChicago(prompt.prompt),
+        kicker: `Daily prompt · ${pages.formatDate(date, { month: 'short', day: 'numeric', year: 'numeric' })}`,
         hashtag: prompt.hashtag,
+        id: prompt.id,
+        date,
         color: prompt.background_color || '#2563EB'
       });
       if (imageCache.size > 200) imageCache.clear();
@@ -174,6 +190,7 @@ app.get('/sitemap.xml', async (req, res, next) => {
     const urls = [
       { loc: '/', changefreq: 'daily' },
       { loc: '/archive', changefreq: 'daily' },
+      { loc: '/random', changefreq: 'always' },
       { loc: '/ai-policy', changefreq: 'monthly' },
       ...(data?.prompts || []).map(p => ({ loc: `/prompt/${p.date}`, lastmod: p.date }))
     ];
