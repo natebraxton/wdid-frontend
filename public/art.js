@@ -319,8 +319,10 @@
   }
 
   window.WDIDArt = {
+    fitType,
     init(wall) {
-      wall.querySelectorAll('.poster').forEach(initPoster);
+      wall.querySelectorAll('.poster[data-date]').forEach(initPoster);
+      wall.querySelectorAll('.poster.idea').forEach(fitType);
       markMinis(wall);
     }
   };
