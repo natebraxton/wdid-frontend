@@ -1,7 +1,18 @@
-// Server-rendered pages: one page per daily prompt, the full archive, the AI
-// policy and the shared head/footer. Plain template strings, no framework.
+// Server-rendered pages for the Color Wall design: today's flyer, one page per daily prompt,
+// the archive, the random idea page, the AI policy and the 404. Plain template strings.
+//
+// Every page is one ".wall" inside "#track". wall.js swaps walls in place when a tab is torn,
+// so a page must work on its own (real links, no JavaScript needed to read it).
+
+const { titleCaseChicago } = require('./lib/titleCase');
+const colors = require('./lib/colors');
+const { setPoster } = require('./lib/poster');
 
 const SITE_URL = (process.env.SITE_URL || 'https://whatdoidraw.com').replace(/\/$/, '');
+const DARK_WALL = '#2E2E2E';
+// Email signup is hidden until the email side is ready. SIGNUP=on brings back the form, and
+// tearing "Come back tomorrow" then goes to it.
+const SIGNUP = process.env.SIGNUP === 'on';
 
 function escapeHtml(text) {
   return String(text ?? '')
@@ -12,253 +23,414 @@ function escapeHtml(text) {
     .replace(/'/g, '&#39;');
 }
 
-function titleCase(text) {
-  return String(text || '').replace(/\b\w/g, c => c.toUpperCase());
+// "2026-12-18" -> "December 18, 2026" (dates are calendar days, so format in UTC)
+function formatDate(date, opts = { month: 'long', day: 'numeric', year: 'numeric' }) {
+  return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { ...opts, timeZone: 'UTC' });
 }
-
-// "2026-12-18" -> "December 18, 2026" (dates are plain calendar days, so use UTC)
-function formatDate(date, month = 'long') {
-  return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', {
-    month, day: 'numeric', year: 'numeric', timeZone: 'UTC'
-  });
-}
+const longDay = date => formatDate(date, { month: 'long', day: 'numeric' });       // December 17
+const shortDay = date => formatDate(date, { weekday: 'short', day: 'numeric', month: 'short' }); // Thu, Dec 17
+const stampDate = date => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(2, 4)}`;      // 17.12.26
 
 function caraUrl(hashtag) {
   return `https://cara.app/search?q=${encodeURIComponent(String(hashtag || '#WDID').replace('#', ''))}`;
 }
 
-// Analytics, unchanged from index.html
-const ANALYTICS = `
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-42EYYQLT8K"></script>
-    <script>
-        window.dataLayer = window.dataLayer || [];
-        function gtag(){dataLayer.push(arguments);}
-        gtag('js', new Date());
-        gtag('config', 'G-42EYYQLT8K');
-    </script>
-    <script type="text/javascript">
-        (function(c,l,a,r,i,t,y){
-            c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-            t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-            y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-        })(window, document, "clarity", "script", "vimk6zgbdh");
-    </script>`;
+function colorVars(hex) {
+  return `--c:${colors.wallColor(hex)};--shade:${colors.shadeFor(hex)}`;
+}
 
-// Meta tags for search engines and link previews. Also used on the home page.
-function metaTags({ title, description, path, image, apiUrl }) {
+// ============================================
+// SHARED PIECES
+// ============================================
+
+const ANALYTICS = `
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-42EYYQLT8K"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-42EYYQLT8K');
+  </script>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+      c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+      t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+      y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "vimk6zgbdh");
+  </script>`;
+
+function head({ title, description, path, image, apiUrl, wall }) {
   const url = SITE_URL + path;
   const imageUrl = image ? SITE_URL + image : `${SITE_URL}/webclip-256.png`;
-  return `
-    <link rel="canonical" href="${escapeHtml(url)}">
-    <meta name="robots" content="noai, noimageai">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="What Do I Draw?">
-    <meta property="og:title" content="${escapeHtml(title)}">
-    <meta property="og:description" content="${escapeHtml(description)}">
-    <meta property="og:url" content="${escapeHtml(url)}">
-    <meta property="og:image" content="${escapeHtml(imageUrl)}">
-    ${image ? '<meta property="og:image:width" content="1200">\n    <meta property="og:image:height" content="630">' : ''}
-    <meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">
-    <meta name="twitter:title" content="${escapeHtml(title)}">
-    <meta name="twitter:description" content="${escapeHtml(description)}">
-    <meta name="twitter:image" content="${escapeHtml(imageUrl)}">
-    <script>window.WDID_API = ${JSON.stringify(apiUrl)};</script>`;
-}
-
-// Email signup, intro and links. Shared by every page, including the home page.
-function siteFooter({ source }) {
-  return `
-    <section class="site-info" aria-labelledby="site-info-heading">
-        <div class="site-info-card">
-            <h2 id="site-info-heading">A new drawing prompt every day</h2>
-            <p>Every day at midnight (US Eastern), everyone gets the same prompt. Draw it in any style or medium, post it with that day's hashtag, and see how other artists drew it. Want something else? Tap <strong>Random Idea</strong> and use the filters to steer it.</p>
-
-            <h3>Get the daily prompt by email</h3>
-            <p>One prompt every morning. Unsubscribe anytime.</p>
-            <form class="signup-form" data-source="${escapeHtml(source)}" novalidate>
-                <label for="signup-email" class="visually-hidden">Email address</label>
-                <input type="email" id="signup-email" name="email" placeholder="you@example.com" autocomplete="email" required>
-                <input type="text" name="website" class="signup-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-                <button type="submit">Sign up</button>
-            </form>
-            <p class="signup-message" role="status" aria-live="polite"></p>
-        </div>
-        <nav class="site-links" aria-label="Site">
-            <a href="/">Today's prompt</a>
-            <a href="/archive">Past prompts</a>
-            <a href="/ai-policy">How we use AI</a>
-            <a href="https://cara.app/search?q=WDID" target="_blank" rel="noopener noreferrer">#WDID art on Cara</a>
-        </nav>
-    </section>
-    <script src="/signup.js" defer></script>`;
-}
-
-// Layout for every page except the home page (which is index.html)
-function layout({ title, description, path, image, background, apiUrl, body, source }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${escapeHtml(title)}</title>
-    <meta name="description" content="${escapeHtml(description)}">
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
-    <link rel="apple-touch-icon" sizes="256x256" href="/webclip-256.png">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
-    <link rel="stylesheet" href="/styles.css">
-    ${metaTags({ title, description, path, image, apiUrl })}
-    ${ANALYTICS}
-</head>
-<body class="static-page" style="background-color: ${escapeHtml(background)};">
-    <header class="top-bar">
-        <div class="logo-section">
-            <a href="/" class="logo-link">
-                <img src="/wdid-logo.png" alt="What Do I Draw? home" class="site-logo">
-            </a>
-        </div>
-        <nav class="page-nav" aria-label="Main">
-            <a href="/">Today</a>
-            <a href="/#random">Random idea</a>
-            <a href="/archive">Past prompts</a>
-        </nav>
-    </header>
-    <main class="container">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}">
+  <meta name="theme-color" content="${escapeHtml(wall)}">
+  <link rel="canonical" href="${escapeHtml(url)}">
+  <meta name="robots" content="noai, noimageai">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="What Do I Draw?">
+  <meta property="og:title" content="${escapeHtml(title)}">
+  <meta property="og:description" content="${escapeHtml(description)}">
+  <meta property="og:url" content="${escapeHtml(url)}">
+  <meta property="og:image" content="${escapeHtml(imageUrl)}">
+  ${image ? '<meta property="og:image:width" content="1200">\n  <meta property="og:image:height" content="630">' : ''}
+  <meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">
+  <meta name="twitter:title" content="${escapeHtml(title)}">
+  <meta name="twitter:description" content="${escapeHtml(description)}">
+  <meta name="twitter:image" content="${escapeHtml(imageUrl)}">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="256x256" href="/webclip-256.png">
+  <link rel="preload" href="/fonts/Allo-WDID.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap">
+  <link rel="stylesheet" href="/wall.css">
+  <script>window.WDID_API = ${JSON.stringify(apiUrl)};</script>
+  ${ANALYTICS}
+</head>`;
+}
+
+function header(current) {
+  const link = (href, label, key) =>
+    `<a href="${href}"${current === key ? ' aria-current="page"' : ''}>${label}</a>`;
+  return `
+    <header class="top">
+      <a class="label" href="/"><img src="/wdid-logo.png" alt="What Do I Draw? Today's prompt" width="176" height="44"></a>
+      <nav aria-label="Main">
+        ${link('/random', 'Random idea', 'random')}
+        ${link('/archive', 'Past prompts', 'archive')}
+        ${link('/ai-policy', 'How we use AI', 'ai')}
+      </nav>
+    </header>`;
+}
+
+const FOOTER = `
+    <footer class="foot">
+      <a class="foot-logo" href="/"><img src="/wdid-logo-white.png" alt="What Do I Draw?" width="140" height="35"></a>
+      <nav aria-label="Footer">
+        <a href="/">Today's prompt</a>
+        <a href="/archive">Past prompts</a>
+        <a href="/ai-policy">How we use AI</a>
+        <a href="https://cara.app/search?q=WDID" target="_blank" rel="noopener noreferrer">#WDID art on Cara</a>
+      </nav>
+      <p class="wall-rule">Wall rule: human-made art only</p>
+    </footer>`;
+
+const TAPE = `<span class="tape" style="top:-14px;left:34px;--r:-6deg" aria-hidden="true"></span><span class="tape" style="top:-14px;right:40px;--r:5deg" aria-hidden="true"></span>`;
+
+function stamp(prompt) {
+  const id = `stamp-${escapeHtml(prompt.id)}`;
+  return `<svg class="stamp" viewBox="0 0 200 200" aria-hidden="true"><defs><path id="${id}" d="M100,100 m-72,0 a72,72 0 1,1 144,0 a72,72 0 1,1 -144,0"/></defs>
+        <g><circle cx="100" cy="100" r="93" fill="none" stroke-width="5"/><circle cx="100" cy="100" r="57" fill="none" stroke-width="2.5"/>
+        <text font-weight="700" font-size="15" letter-spacing="3"><textPath href="#${id}">WHAT DO I DRAW · DAILY PROMPT · </textPath></text>
+        <text x="100" y="99" text-anchor="middle" font-weight="900" font-size="30">№${escapeHtml(prompt.id)}</text>
+        <text x="100" y="124" text-anchor="middle" font-weight="700" font-size="14" letter-spacing="2">${stampDate(prompt.date)}</text></g></svg>`;
+}
+
+// Tear-off tabs. First = previous day, last = next day ("Come back tomorrow" on today's flyer),
+// the rest = a random idea. All 14 are in the page and wall.css shows as many as fit (5 on a
+// phone), so only the first random one is offered to the keyboard and screen readers.
+const TABS = 14;
+const LEFT = 'M22 8H3M9 2L3 8l6 6', RIGHT = 'M2 8h19M15 2l6 6-6 6';
+const TILT = [-.5, .6, -.3, .9, -.7, .3, -.9, .5, -.2, .8, -.6, .4, -.8, .5];
+const LIFT = [8, 20, 5, 26, 12, 3, 22, 9, 28, 6, 16, 24, 4, 14];
+
+function tabs(prompt, today) {
+  const isToday = prompt.date === today;
+  const nextHref = prompt.next ? (prompt.next === today ? '/' : `/prompt/${prompt.next}`) : null;
+  const taken = 5 + Number(prompt.id || 0) % 2;    // somebody already took one (wide screens only)
+  const face = (small, big, arrow = '') => `<span class="tab-text"><small>${small}</small><b>${big}</b></span>${arrow && `<svg class="arrow" viewBox="0 0 24 16" width="24" height="16" aria-hidden="true"><path d="${arrow}" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`}`;
+  return Array.from({ length: TABS }, (_, i) => {
+    const look = `style="--tilt:${TILT[i]}deg;--lift:${LIFT[i]}deg"`;
+    if (i === 0 && prompt.previous) {
+      return `<a class="tab prev" ${look} data-kind="prev" data-dir="-1" href="/prompt/${prompt.previous}" aria-label="Tear for the previous day's idea, ${escapeHtml(longDay(prompt.previous))}">${isToday ? face('Tear for', 'Yesterday', LEFT) : face('Tear for the', 'Day before', LEFT)}</a>`;
+    }
+    if (i === TABS - 1 && isToday) {
+      return `<button type="button" class="tab tomorrow" ${look} data-kind="tomorrow" data-dir="1">${face('Come back', 'Tomorrow')}</button>`;
+    }
+    if (i === TABS - 1 && nextHref) {
+      return `<a class="tab next" ${look} data-kind="next" data-dir="1" href="${nextHref}" aria-label="Tear for the next day's idea, ${escapeHtml(longDay(prompt.next))}">${face('Tear for the', 'Day after', RIGHT)}</a>`;
+    }
+    const extra = i > 1 ? ' tabindex="-1" aria-hidden="true"' : ' aria-label="Tear for a random idea"';
+    return `<a class="tab random${i === taken ? ' taken' : ''}" ${look} data-kind="random" data-dir="1" href="/random"${extra}>${face('Tear for a', 'Random idea')}</a>`;
+  }).join('');
+}
+
+// A prompt set like a poster: every line sized to the full width (see lib/poster.js)
+function posterLines(text, ratio) {
+  return setPoster(text, ratio).map((l, i) =>
+    `<span class="line" style="--k:${l.k};--i:${i}">${escapeHtml(l.text)} </span>`).join('');
+}
+
+function miniFlyer(p, i) {
+  const text = titleCaseChicago(p.prompt);
+  const looks = ['', ' solid', '', ' solid', ' solid', '', ' solid']; // paper and colour, never in stripes
+  return `
+        <a class="mini${looks[i % 7]}" data-date="${p.date}" href="/prompt/${p.date}" style="${colorVars(p.background_color)};--tilt:${[-1.1, 0.7, -0.5, 1.2, 0.4][i % 5]}deg">
+          <span class="date-tape">${escapeHtml(shortDay(p.date))}</span>
+          <span class="mini-prompt">${posterLines(text, 0.98)}</span>
+          <span class="mini-tag">${escapeHtml(p.hashtag)}</span>
+        </a>`;
+}
+
+// Email signup as one of the posters on the wall (handled by signup.js)
+function signupPoster(source) {
+  return `
+        <aside class="signup-poster" aria-labelledby="signup-${source}">
+          <h2 id="signup-${source}">${posterLines('Get Tomorrow’s Prompt by Email', 0.34)}</h2>
+          <div>
+            <form class="signup-form" data-source="${escapeHtml(source)}" novalidate>
+              <label for="email-${source}" class="sr">Email address</label>
+              <input type="email" id="email-${source}" name="email" placeholder="you@example.com" autocomplete="email" required>
+              <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+              <button type="submit">Pin me up</button>
+            </form>
+            <p class="signup-message" role="status" aria-live="polite">One a day, no spam. Unsubscribe anytime.</p>
+          </div>
+        </aside>`;
+}
+
+// Past prompts pasted edge to edge, with the signup poster among them (when signup is on)
+function olderFlyers(list, exclude, source) {
+  const items = (list || []).filter(p => p.date !== exclude).slice(0, SIGNUP ? 8 : 10).map(miniFlyer);
+  if (SIGNUP) items.splice(3, 0, signupPoster(source));
+  return `
+    <section class="older" aria-labelledby="older-h">
+      <div class="older-head">
+        <h2 id="older-h" class="wall-heading">Older flyers</h2>
+        <p class="tally">Missed one? Draw it now.</p>
+        <a class="paper-btn" href="/archive">All past prompts →</a>
+      </div>
+      <div class="paste-up${SIGNUP ? '' : ' no-signup'}">${items.join('')}
+      </div>
+    </section>`;
+}
+
+function page({ title, description, path, image, apiUrl, wallHex, pageType, current, body, flat }) {
+  const wall = flat ? wallHex : colors.wallColor(wallHex);
+  const vars = flat ? `--c:${wallHex};--shade:${DARK_WALL}` : colorVars(wallHex);
+  return `${head({ title, description, path, image, apiUrl, wall })}
+<body style="background-color:${wall}">
+  <a class="skip" href="#content">Skip to the prompt</a>
+  <div id="track">
+    <div class="wall" data-page="${pageType}" data-title="${escapeHtml(title)}" style="${vars}">
+      ${header(current)}
 ${body}
-    </main>
-${siteFooter({ source })}
+      ${FOOTER}
+    </div>
+  </div>
+  <p class="sr" id="live" aria-live="polite"></p>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="/lib/titleCase.js"></script>
+  <script src="/lib/colors.js"></script>
+  <script src="/lib/poster.js"></script>
+  <script src="/art.js"></script>
+  <script src="/wall.js"></script>
+  <script src="/signup.js"></script>
 </body>
 </html>`;
 }
 
-function promptPage({ prompt, today, apiUrl }) {
-  const isToday = prompt.date === today;
-  const longDate = formatDate(prompt.date);
-  const text = titleCase(prompt.prompt);
-  const title = `Draw ${text} | Drawing prompt for ${longDate} | What Do I Draw?`;
-  const description = `Drawing prompt for ${longDate}: ${prompt.prompt.toLowerCase()}. Draw it, post it with ${prompt.hashtag}, and see how other artists drew it.`;
+// ============================================
+// PAGES
+// ============================================
 
-  const previous = prompt.previous
-    ? `<a class="day-nav-link" href="/prompt/${prompt.previous}" rel="prev"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>${escapeHtml(formatDate(prompt.previous, 'short'))}</a>`
-    : '<span></span>';
-  const next = prompt.next
-    ? `<a class="day-nav-link" href="/prompt/${prompt.next}" rel="next">${escapeHtml(formatDate(prompt.next, 'short'))}<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></a>`
-    : '<span></span>';
+// Today's prompt (home) or one day's page
+function dayPage({ prompt, today, older, apiUrl }) {
+  const isToday = prompt.date === today;
+  const text = titleCaseChicago(prompt.prompt);
+  const long = formatDate(prompt.date);
+  const shareUrl = `${SITE_URL}/prompt/${prompt.date}`;
 
   const body = `
-        <section class="prompt-page">
-            <div class="prompt-card" style="transform: rotate(-1deg);">
-                <p class="prompt-label">${isToday ? 'TODAY YOU SHOULD DRAW' : `THE PROMPT FOR ${escapeHtml(longDate.toUpperCase())}`}</p>
-                <h1 class="prompt-content">${escapeHtml(text)}</h1>
-                <a class="hashtag-link" href="${escapeHtml(caraUrl(prompt.hashtag))}" target="_blank" rel="noopener noreferrer">See ${escapeHtml(prompt.hashtag)} art on Cara</a>
+      <main id="content" class="day">
+        <div class="flyer poster" data-date="${prompt.date}" data-prompt="${escapeHtml(text)}" data-hashtag="${escapeHtml(prompt.hashtag)}">
+          ${TAPE}
+          <section class="sheet" aria-labelledby="prompt-title">
+            <div class="poster-top">
+              <span class="kicker${isToday ? '' : ' past'}">${isToday ? 'Today you should draw' : `The prompt for ${escapeHtml(longDay(prompt.date))}`}</span>
+              ${stamp(prompt)}
             </div>
-            <nav class="day-nav" aria-label="Other days">
-                ${previous}
-                ${isToday ? '<a class="day-nav-link day-nav-today" href="/archive">All past prompts</a>' : '<a class="day-nav-link day-nav-today" href="/">Today\'s prompt</a>'}
-                ${next}
-            </nav>
-            <p class="prompt-page-tip">Post your drawing with <strong>${escapeHtml(prompt.hashtag)}</strong> so other artists can find it.</p>
-        </section>`;
+            <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.4)}</h1></div>
+            <figure class="art" data-clarity-mask="true" hidden><img alt=""></figure>
+            <p class="drop-hint" aria-hidden="true">Drop it on the flyer!</p>
+            <div class="meta">
+              <input type="file" class="art-file" accept="image/*" tabindex="-1" aria-hidden="true" hidden>
+              <button type="button" class="big-btn drew-btn" data-when="idle" hidden><img src="/pencil.png" alt="" width="30" height="30"><span>I drew it!</span></button>
+              <button type="button" class="big-btn share-art" data-when="drawn" hidden><img src="/pencil.png" alt="" width="30" height="30"><span>Share it</span></button>
+              <button type="button" class="link save-art" data-when="drawn" hidden>Save image</button>
+              <button type="button" class="link swap-art" data-when="drawn" hidden>Swap</button>
+              <button type="button" class="link remove-art" data-when="drawn" hidden>Take down</button>
+              <button type="button" class="link share" data-when="idle" data-share-text="${escapeHtml(`${isToday ? 'Today you should draw' : `The drawing prompt for ${longDay(prompt.date)}`}: ${text} ✏️ ${prompt.hashtag}`)}" data-share-url="${escapeHtml(shareUrl)}">Share</button>
+              <a class="link" href="${escapeHtml(caraUrl(prompt.hashtag))}" target="_blank" rel="noopener noreferrer">See it on Cara</a>
+              <span class="post">Post it with ${escapeHtml(prompt.hashtag)}</span>
+            </div>
+          </section>
+          <div class="dock">
+            <div class="tabs" role="group" aria-label="Tear-off tabs">${tabs(prompt, today)}</div>
+          </div>
+        </div>
+        <p class="under">New prompt every midnight (US Eastern). Same one for everyone. Draw it your way, then put it up here. Your art stays on your device.</p>
+      </main>
+${olderFlyers(older, prompt.date, isToday ? 'home' : 'prompt-page')}`;
 
-  return layout({
-    title, description, apiUrl, body,
-    path: `/prompt/${prompt.date}`,
+  return page({
+    title: isToday
+      ? 'What Do I Draw? - Daily Drawing Prompts'
+      : `Draw ${text} | Drawing prompt for ${long} | What Do I Draw?`,
+    description: isToday
+      ? `Today's drawing prompt: ${prompt.prompt.toLowerCase()}. A new prompt every day, plus a random idea whenever you need one.`
+      : `Drawing prompt for ${long}: ${prompt.prompt.toLowerCase()}. Draw it, post it with ${prompt.hashtag}, and see how other artists drew it.`,
+    path: isToday ? '/' : `/prompt/${prompt.date}`,
     image: `/og/${prompt.date}.png`,
-    background: prompt.background_color || '#2563EB',
-    source: 'prompt-page'
+    apiUrl, body,
+    wallHex: prompt.background_color || '#2563EB',
+    pageType: isToday ? 'today' : 'day',
+    current: isToday ? 'today' : null
   });
 }
 
-function archivePage({ data, apiUrl }) {
-  const { prompts, page, totalPages, total } = data;
-  const cards = prompts.map(p => `
-            <a href="/prompt/${p.date}" class="archive-item" style="background-color: ${escapeHtml(p.background_color || '#2563EB')};">
-                <div class="archive-date">${escapeHtml(formatDate(p.date, 'short'))}</div>
-                <h2 class="archive-prompt">${escapeHtml(titleCase(p.prompt))}</h2>
-                <div class="archive-hashtag">${escapeHtml(p.hashtag)}</div>
-            </a>`).join('');
-
-  const pageLink = (n, label, rel) => `<a class="archive-page-btn" href="/archive${n > 1 ? `?page=${n}` : ''}" rel="${rel}">${label}</a>`;
-  const pagination = totalPages > 1 ? `
-            <nav class="archive-pagination" aria-label="Archive pages">
-                ${page > 1 ? pageLink(page - 1, '<span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>Newer', 'prev') : '<span></span>'}
-                <span class="archive-page-info">Page ${page} of ${totalPages}</span>
-                ${page < totalPages ? pageLink(page + 1, 'Older<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>', 'next') : '<span></span>'}
-            </nav>` : '';
-
+function archivePage({ data, wallHex, apiUrl }) {
+  const { prompts, page: n, totalPages, total } = data;
+  const link = (p, label, rel) => `<a class="paper-btn" href="/archive${p > 1 ? `?page=${p}` : ''}" rel="${rel}">${label}</a>`;
   const body = `
-        <section class="archive-page">
-            <div class="archive-header">
-                <h1>PAST PROMPTS</h1>
-            </div>
-            <p class="archive-intro">All ${total} daily prompts, newest first. Missed one? Draw it now.</p>
-            <div class="archive-grid">${cards}
-            </div>
-            ${pagination}
-        </section>`;
-
-  return layout({
-    title: page > 1 ? `Past drawing prompts, page ${page} | What Do I Draw?` : 'Past drawing prompts | What Do I Draw?',
+      <main id="content" class="archive">
+        <div class="archive-head">
+          <h1 class="wall-heading big" tabindex="-1">Past prompts</h1>
+          <p class="note small-note">All ${total} daily prompts, newest first. Missed one? Pull it off the wall and draw it now.</p>
+        </div>
+        <div class="paste-up">${prompts.map(miniFlyer).join('')}
+        </div>
+        ${totalPages > 1 ? `<nav class="pager" aria-label="Archive pages">
+          ${n > 1 ? link(n - 1, '← Newer', 'prev') : '<span class="paper-btn off" aria-hidden="true">← Newer</span>'}
+          <span class="paper-btn info">Page ${n} of ${totalPages}</span>
+          ${n < totalPages ? link(n + 1, 'Older →', 'next') : '<span class="paper-btn off" aria-hidden="true">Older →</span>'}
+        </nav>` : ''}
+      </main>`;
+  return page({
+    title: n > 1 ? `Past drawing prompts, page ${n} | What Do I Draw?` : 'Past drawing prompts | What Do I Draw?',
     description: `Every daily drawing prompt from What Do I Draw?, ${total} so far. Pick one you missed and draw it.`,
-    path: page > 1 ? `/archive?page=${page}` : '/archive',
-    background: '#353535',
-    apiUrl, body,
-    source: 'archive'
+    path: n > 1 ? `/archive?page=${n}` : '/archive',
+    apiUrl, body, wallHex, pageType: 'archive', current: 'archive'
   });
+}
+
+const VIBES = ['Any', 'Happy', 'Quirky', 'Chill', 'Spooky', 'Adventure', 'Sci-Fi', 'Fantasy'];
+
+function radioGroup(name, legend, options) {
+  return `<fieldset id="g-${name}"><legend>${legend}</legend><div class="opts">${options.map(([value, label], i) =>
+    `<label class="opt"><input type="radio" name="${name}" value="${value}"${i === 0 ? ' checked' : ''}><span>${label}</span></label>`).join('')}</div></fieldset>`;
+}
+
+// Random idea page: throw a ball at the poster for a new prompt (throw.js). Filters are on the
+// back of the poster.
+function randomPage({ prompt, apiUrl, empty = false }) {
+  const text = titleCaseChicago(prompt.prompt);
+  const color = prompt.background_color || '#DB2777';
+  const body = `
+      <main id="content" class="random">
+        <div class="throw-stage" data-color="${escapeHtml(color)}"${empty ? ' data-empty="1"' : ''}>
+          <div class="poster idea" data-prompt="${escapeHtml(text)}">
+            <div class="idea-card">
+              ${TAPE}
+              <section class="sheet" aria-labelledby="prompt-title">
+                <canvas class="stains" aria-hidden="true"></canvas>
+                <div class="poster-top"><span class="kicker">Maybe you could draw…</span></div>
+                <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.36)}</h1></div>
+                <div class="meta">
+                  <button type="button" class="big-btn throw-btn">Throw one for me</button>
+                  <button type="button" class="link flip-btn" aria-controls="filters" aria-expanded="false">Filters</button>
+                  <button type="button" class="link timer-btn" aria-label="Timer off. Press to set 30 seconds.">Timer</button>
+                  <button type="button" class="link share" data-share-text="${escapeHtml(`Can you draw ${text}? ✏️ #WDID`)}" data-share-url="${SITE_URL}/random">Share</button>
+                  <button type="button" class="link last" hidden>↩ Last one</button>
+                </div>
+              </section>
+              <form class="back" id="filters" inert aria-label="Pick your filters">
+                <div class="back-head"><h2>Pick your filters</h2><button type="submit" class="done">Done, flip it back ↻</button></div>
+                <div class="groups">
+                  ${radioGroup('vibe', 'Vibe', VIBES.map(v => [v, v]))}
+                  ${radioGroup('critters', 'Critters', [['Some', 'Some'], ['None', 'None'], ['Only', 'Only critters']])}
+                  ${radioGroup('stuff', 'Stuff &amp; things', [['Some', 'Some'], ['None', 'None'], ['Only', 'Only stuff']])}
+                  ${radioGroup('place', 'Place', [['No', 'No place'], ['Yes', 'Add a place']])}
+                </div>
+              </form>
+            </div>
+          </div>
+          <p class="throw-hint" aria-hidden="true">Throw a ball at the poster!</p>
+          <div class="pit"></div>
+          <canvas class="balls" aria-hidden="true"></canvas>
+        </div>
+        ${SIGNUP ? `<div class="signup-wrap">${signupPoster('random')}</div>` : ''}
+      </main>`;
+  return page({
+    title: 'Random drawing idea | What Do I Draw?',
+    description: 'Throw a ball, get a random drawing prompt. Pick a vibe, critters, stuff and a place to steer it.',
+    path: '/random',
+    apiUrl, body,
+    wallHex: color,
+    pageType: 'random', current: 'random'
+  });
+}
+
+function paperPage({ title, description, path, apiUrl, heading, html, current = null }) {
+  const body = `
+      <main id="content" class="paper-page">
+        <article class="flyer">
+          ${TAPE}
+          <div class="sheet prose">
+            <h1 tabindex="-1">${heading}</h1>
+${html}
+          </div>
+        </article>
+      </main>`;
+  return page({ title, description, path, apiUrl, body, wallHex: DARK_WALL, flat: true, pageType: 'paper', current });
 }
 
 function aiPolicyPage({ apiUrl }) {
-  const body = `
-        <article class="content-page">
-            <h1>How we use AI</h1>
-            <p class="content-lead">What Do I Draw? is made by a human artist for human artists. Here's exactly where AI fits in, and where it doesn't.</p>
-
-            <h2>Where we use AI</h2>
-            <ul>
-                <li><strong>Building the site.</strong> We use AI coding tools to help write and fix the code that runs What Do I Draw?</li>
-                <li><strong>Help with words.</strong> AI helps us brainstorm and proofread site copy, emails and the word lists prompts are built from. A person reviews and edits everything before it goes live.</li>
-            </ul>
-
-            <h2>Where we never use AI</h2>
-            <ul>
-                <li><strong>No AI art.</strong> We don't generate images or artwork, and we never will. Every prompt is just words. The drawing is yours.</li>
-                <li><strong>No training on your work.</strong> Art shared on What Do I Draw? will never be used to train AI models, and we won't sell or license it to anyone who would.</li>
-                <li><strong>We block AI scrapers.</strong> We tell the known AI training crawlers not to collect anything from this site, and mark our pages as off-limits for AI training. We can't promise every scraper obeys, but we keep the list up to date.</li>
-            </ul>
-
-            <h2>What we ask of you</h2>
-            <ul>
-                <li>Share only art you made yourself. AI-generated images don't belong in #WDID, and we'll remove them anywhere we host art.</li>
-            </ul>
-        </article>`;
-
-  return layout({
+  return paperPage({
     title: 'How we use AI | What Do I Draw?',
     description: 'What Do I Draw? is made by a human for human artists. We use AI to help write code and copy, never to make art, and we never train AI on your work.',
-    path: '/ai-policy',
-    background: '#353535',
-    apiUrl, body,
-    source: 'ai-policy'
+    path: '/ai-policy', apiUrl, current: 'ai',
+    heading: 'How we use AI',
+    html: `
+            <p class="lead">What Do I Draw? is made by a human artist for human artists. Here’s exactly where AI fits in, and where it doesn’t.</p>
+            <h2>Where we use AI</h2>
+            <ul>
+              <li><strong>Building the site.</strong> We use AI coding tools to help write and fix the code that runs What Do I Draw?</li>
+              <li><strong>Help with words.</strong> AI helps us brainstorm and proofread site copy, emails and the word lists prompts are built from. A person reviews and edits everything before it goes live.</li>
+            </ul>
+            <h2>Where we never use AI</h2>
+            <ul>
+              <li><strong>No AI art.</strong> We don’t generate images or artwork, and we never will. Every prompt is just words. The drawing is yours.</li>
+              <li><strong>No training on your work.</strong> Art shared on What Do I Draw? will never be used to train AI models, and we won’t sell or license it to anyone who would.</li>
+              <li><strong>We block AI scrapers.</strong> We tell the known AI training crawlers not to collect anything from this site, and mark our pages as off-limits for AI training. We can’t promise every scraper obeys, but we keep the list up to date.</li>
+            </ul>
+            <h2>What we ask of you</h2>
+            <ul>
+              <li>Share only art you made yourself. AI-generated images don’t belong in #WDID, and we’ll remove them anywhere we host art.</li>
+            </ul>
+            <p class="sign">Wall rule: human-made art only</p>`
   });
 }
 
 function notFoundPage({ apiUrl, error = false }) {
-  const body = `
-        <article class="content-page">
-            <h1>${error ? 'Something went wrong' : 'No prompt here'}</h1>
-            <p class="content-lead">${error ? "We couldn't load this page. Please try again in a minute." : "There's nothing on this page. If it's a prompt, maybe its day hasn't come yet."}</p>
-            <p><a href="/">See today's prompt</a> or <a href="/archive">browse past prompts</a>.</p>
-        </article>`;
-  return layout({
+  return paperPage({
     title: error ? 'Error | What Do I Draw?' : 'Not found | What Do I Draw?',
     description: 'Page not found.',
-    path: '/404',
-    background: '#353535',
-    apiUrl, body,
-    source: 'not-found'
+    path: '/404', apiUrl,
+    heading: error ? 'Something went wrong' : 'No flyer here',
+    html: `
+            <p class="lead">${error ? 'We couldn’t load this page. Please try again in a minute.' : 'Somebody tore this one off the wall. If it’s a prompt, maybe its day hasn’t come yet.'}</p>
+            <p><a class="paper-btn dark" href="/">See today’s prompt</a> <a class="paper-btn" href="/archive">Browse past prompts</a></p>`
   });
 }
 
 module.exports = {
-  SITE_URL, escapeHtml, titleCase, formatDate, caraUrl,
-  metaTags, siteFooter, promptPage, archivePage, aiPolicyPage, notFoundPage
+  SITE_URL, escapeHtml, formatDate, caraUrl, titleCaseChicago,
+  dayPage, archivePage, randomPage, aiPolicyPage, notFoundPage
 };
