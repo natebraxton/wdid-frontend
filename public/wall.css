@@ -225,7 +225,7 @@ legend { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-sp
 .wall-rule { font-family: var(--marker); color: var(--yellow); font-size: 18px; }
 
 /* ---------- toast ---------- */
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 200; background: var(--dark); color: #fff; padding: 14px 22px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,.3); max-width: calc(100% - 32px); text-align: center; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 200; background: var(--dark); color: #fff; padding: 14px 22px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,.3); width: max-content; max-width: calc(100% - 32px); text-align: center; }
 
 /* ---------- the poster (home and day pages) ---------- */
 .day { display: block; max-width: none; padding: 34px 32px 0; }
@@ -240,58 +240,35 @@ legend { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-sp
 .line { display: block; white-space: nowrap; font-size: calc(var(--k) * 100cqw); letter-spacing: -.025em; }
 .poster h1 .line { animation: press .5s cubic-bezier(.2,.9,.25,1.15) both; animation-delay: calc(var(--i) * 70ms); transform-origin: 0 100%; }
 @keyframes press { from { opacity: 0; transform: translateY(.18em) rotate(-1.5deg); } }
-.is-drawing h1, .is-drawn h1 { transform: scale(var(--tuck, .22)); }
-.ink { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; cursor: url('/pencil-cursor.png') 1 43, crosshair; }
-.is-drawing .ink { touch-action: none; }
-.is-drawn .ink { cursor: default; }
-.poster .meta { position: relative; z-index: 3; padding-top: 14px; min-height: 66px; transition: opacity .2s, visibility .2s; pointer-events: none; }
-.poster .meta > * { pointer-events: auto; }
-.is-drawing .meta { opacity: 0; visibility: hidden; }
-.is-drawing .stamp { opacity: 0; }
-.is-drawn .stamp { animation: slam .45s cubic-bezier(.3,1.4,.5,1) both; }
+.is-drawn h1 { transform: scale(var(--tuck, .22)); }
+.poster .meta { position: relative; z-index: 3; padding-top: 14px; min-height: 66px; }
+.is-drawn .stamp { animation: slam .45s cubic-bezier(.3,1.4,.5,1) .3s both; }
 @keyframes slam { from { opacity: 0; transform: rotate(8deg) scale(2.6); } 55% { opacity: 1; transform: rotate(-14deg) scale(.92); } }
-.draw-btn { display: inline-flex; align-items: center; gap: 12px; background: var(--dark); color: #fff; border: 0; padding: 9px 22px 9px 14px; font: 800 20px var(--sans); cursor: pointer; transition: transform .15s ease; }
-.draw-btn:hover { transform: translateY(-2px) rotate(-1deg); }
-.draw-btn:active { transform: translateY(1px); }
-.draw-btn img { transition: transform .25s ease; transform-origin: 0 100%; }
-.draw-btn:hover img { transform: rotate(-12deg); }
+.big-btn { display: inline-flex; align-items: center; gap: 12px; background: var(--dark); color: #fff; border: 0; padding: 9px 22px 9px 14px; font: 800 20px var(--sans); cursor: pointer; transition: transform .15s ease; }
+.save-art.big-btn { padding-left: 22px; min-height: 48px; }
+.big-btn:hover { transform: translateY(-2px) rotate(-1deg); }
+.big-btn:active { transform: translateY(1px); }
+.big-btn img { transition: transform .25s ease; transform-origin: 0 100%; }
+.big-btn:hover img { transform: rotate(-12deg); }
+.poster [hidden] { display: none; }
+.is-busy .big-btn { opacity: .6; cursor: wait; }
+
+/* your drawing, on the flyer */
+.art { position: absolute; z-index: 2; left: 330px; right: 170px; top: 30px; bottom: 88px; display: grid; place-items: center; pointer-events: none; }
+.art img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; box-shadow: 0 2px 0 rgba(0,0,0,.12), 0 6px 16px rgba(0,0,0,.18); }
+.art { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.art.land img { animation: land .5s cubic-bezier(.2,1.2,.4,1) both; }
+@keyframes land { from { opacity: 0; transform: translateY(-30px) rotate(5deg) scale(1.12); } }
+.drop-hint { position: absolute; inset: 14px; z-index: 5; display: none; place-items: center; background: var(--yellow); border: 5px dashed var(--dark); font: 800 clamp(34px, 6vw, 84px)/1 var(--sans); letter-spacing: -.02em; text-align: center; pointer-events: none; }
+.is-over .drop-hint { display: grid; }
 .poster .post { margin-left: auto; }
 .under { font-family: var(--marker); color: #fff; font-size: 19px; text-align: center; padding: 26px 20px 0; }
 
-/* tabs and the marker tray share the bottom edge of the poster */
-.dock { position: relative; height: 158px; flex: none; clip-path: inset(-60px -20px -20px -20px); }
-.dock .tabs { height: 100%; transition: transform .4s cubic-bezier(.6,0,.2,1), visibility .4s; box-shadow: 5px 9px 0 rgba(0,0,0,.16); }
+/* tabs along the bottom edge of the poster */
+.dock { height: 158px; flex: none; }
+.dock .tabs { height: 100%; box-shadow: 5px 9px 0 rgba(0,0,0,.16); }
 .dock .tab { height: auto; }
 .dock .tab span { font-size: 16px; }
-.is-drawing .tabs { transform: translateY(125%); visibility: hidden; }
-.tray { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 28px 0 36px; background: var(--dark); color: #fff; transform: translateY(150%); visibility: hidden; transition: transform .45s cubic-bezier(.3,1.1,.4,1) .08s, visibility .45s; }
-.is-drawing .tray { transform: none; visibility: visible; }
-.markers { display: flex; gap: 10px; align-self: stretch; overflow: hidden; margin-top: -36px; padding: 0 4px; }
-.marker { width: 46px; border: 0; background: none; padding: 0; cursor: pointer; position: relative; transform: translateY(46px); transition: transform .22s cubic-bezier(.3,1.5,.5,1); }
-.marker:hover { transform: translateY(36px); }
-.marker[aria-pressed="true"] { transform: translateY(12px); }
-.marker::before { content: ''; position: absolute; left: 15px; top: 0; width: 16px; height: 22px; background: var(--ink); clip-path: polygon(20% 0, 80% 14%, 100% 100%, 0 100%); }
-.marker::after { content: ''; position: absolute; left: 9px; top: 21px; width: 28px; height: 16px; background: #cfcdc4; border-radius: 4px 4px 0 0; }
-.marker i { position: absolute; left: 3px; top: 36px; bottom: -40px; width: 40px; background: linear-gradient(90deg, rgba(0,0,0,.14) 0 6px, transparent 6px 30px, rgba(0,0,0,.1) 30px), linear-gradient(var(--ink) 0 0) 0 16px / 100% 34px no-repeat, var(--paper); border-radius: 5px 5px 0 0; }
-.marker.eraser::before { left: 5px; top: 6px; width: 36px; height: 40px; background: var(--coral); clip-path: none; border-radius: 9px 9px 0 0; }
-.marker.eraser::after { display: none; }
-.marker.eraser i { background: linear-gradient(90deg, rgba(0,0,0,.14) 0 6px, transparent 6px 30px, rgba(0,0,0,.1) 30px), var(--yellow); top: 44px; border-radius: 0; }
-.tray :focus-visible { outline-offset: -3px; }
-.tools, .nibs { display: flex; align-items: center; gap: 8px; }
-.nibs { margin-right: 10px; }
-.nib, .tool { height: 48px; min-width: 48px; border: 0; background: transparent; color: #fff; cursor: pointer; display: grid; place-items: center; border-radius: 6px; }
-.nib:hover, .tool:hover:not(:disabled) { background: rgba(255,255,255,.12); }
-.nib[aria-pressed="true"] { background: rgba(255,255,255,.2); }
-.nib i { display: block; border-radius: 50%; background: #fff; width: 6px; height: 6px; }
-.nib:nth-child(2) i { width: 13px; height: 13px; }
-.nib:nth-child(3) i { width: 26px; height: 26px; }
-.tool svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.tool:disabled { opacity: .35; cursor: default; }
-.timer { font-weight: 700; font-size: 17px; padding: 0 12px; min-width: 76px; font-variant-numeric: tabular-nums; }
-.timer.on { color: var(--yellow); }
-.pin-it { border: 0; background: var(--yellow); color: var(--dark); font-family: var(--marker); font-size: 24px; padding: 11px 24px; margin-left: 10px; cursor: pointer; transform: rotate(-1.5deg); }
-.pin-it:hover { transform: rotate(0); }
-.pin-it.quiet { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
 
 /* ---------- pasted-up wall of flyers ---------- */
 .older { max-width: none; padding: 64px 0 0; overflow: hidden; }
@@ -311,9 +288,9 @@ legend { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-sp
 .mini-prompt .line { font-size: calc(var(--k) * 85cqw); }
 .mini-tag { bottom: 6cqw; font-size: max(12px, 4.4cqw); font-weight: 700; letter-spacing: .05em; color: var(--dark); background: var(--paper); }
 .mini.solid .mini-tag { padding: .1em .5em; }
-.mini.mine { background: var(--paper); color: var(--shade); }
-.mini.mine .mini-prompt { transform: scale(.3); transform-origin: 0 0; }
-.mini.mine canvas { top: 50cqw; left: 6cqw; width: 88cqw; height: 60cqw; object-fit: contain; }
+.mini.mine .mini-prompt { opacity: 0; }
+.mini.mine img { inset: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.mini.mine .mini-tag { background: var(--paper); padding: .1em .5em; }
 .signup-poster { grid-column: span 2; container-type: inline-size; position: relative; z-index: 2; background: var(--yellow); display: flex; flex-direction: column; justify-content: space-between; gap: 20px; padding: 34px 36px 28px; transform: rotate(-.6deg) scale(1.012); box-shadow: 0 3px 9px rgba(0,0,0,.24); }
 .signup-poster h2 { font-weight: 800; font-variation-settings: 'opsz' 32; line-height: .94; }
 .signup-poster .signup-form { display: flex; gap: 14px; align-items: flex-end; }
@@ -374,16 +351,7 @@ legend { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-sp
   .poster .post { display: none; }
 }
 @media (max-width: 860px) {
-  .tray { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 0; padding: 0 10px 8px; }
-  .markers { flex: 1; min-height: 0; justify-content: space-between; margin-top: -30px; }
-  .marker { flex: 0 1 44px; transform: translateY(40px); }
-  .marker:hover { transform: translateY(40px); }
-  .marker[aria-pressed="true"] { transform: translateY(14px); }
-  .tools { background: var(--dark); position: relative; justify-content: space-between; gap: 2px; padding-top: 6px; }
-  .nibs { gap: 0; margin: 0; }
-  .nib, .tool { height: 44px; min-width: 38px; }
-  .timer { font-size: 15px; padding: 0 4px; min-width: 52px; }
-  .pin-it { font-size: 17px; padding: 9px 11px; margin: 0; white-space: nowrap; }
+  .art { left: 24px; right: 24px; top: 214px; }
 }
 @media (max-width: 640px) {
   .day { padding: 26px 12px 0; }
@@ -395,8 +363,11 @@ legend { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-sp
   .poster .stamp { width: 78px; height: 78px; right: -8px; top: -14px; }
   .poster .meta { gap: 14px; min-height: 60px; padding-top: 10px; flex-wrap: nowrap; }
   .poster .meta .link { font-size: 15px; white-space: nowrap; }
-  .draw-btn { font-size: 17px; padding: 8px 14px 8px 10px; gap: 8px; white-space: nowrap; }
+  .big-btn { font-size: 17px; padding: 8px 14px 8px 10px; gap: 8px; white-space: nowrap; }
   .is-drawn .meta a.link { display: none; }
+  .share-art:not([hidden]) ~ .save-art { display: none; }   /* the phone's share sheet has Save Image */
+  .big-btn { flex: none; }
+  .art { left: 14px; right: 14px; top: 206px; bottom: 74px; }
   .dock { height: 138px; }
   .dock .tab span { font-size: 15px; }
   .dock .tab.prev span, .dock .tab.next span { font-size: 13.5px; }
@@ -418,7 +389,9 @@ legend { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-sp
   .poster .kicker { font-size: 16px; }
   .poster .kicker.past { font-size: 13px; }
   .poster .meta a.link { display: none; }
-  .is-drawn .draw-btn { font-size: 15px; }
+  .is-drawn .big-btn { font-size: 15px; }
+  .is-drawn .meta { gap: 9px; }
+  .is-drawn .meta .link { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

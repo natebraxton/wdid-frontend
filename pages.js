@@ -225,25 +225,6 @@ function olderFlyers(list, exclude, source) {
     </section>`;
 }
 
-// The tray of markers that replaces the tabs while you draw
-function tray(hex) {
-  const day = colors.wallColor(hex);
-  const inks = [['#2E2E2E', 'Black'], [day, 'Today’s colour'], ['#EE6C4D', 'Coral'], ['#F4D35E', 'Yellow'], ['#059669', 'Green'], ['#0891B2', 'Teal']]
-    .filter(([c], i) => i < 2 || c !== day);
-  const marker = ([c, name], i) => `<button type="button" class="marker" data-color="${c}" aria-label="${name} marker" aria-pressed="${i === 0}" style="--ink:${c}"><i></i></button>`;
-  const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-  return `<div class="tray" role="group" aria-label="Drawing tools" inert>
-            <div class="markers">${inks.map(marker).join('')}<button type="button" class="marker eraser" data-color="erase" aria-label="Eraser" aria-pressed="false"><i></i></button></div>
-            <div class="tools">
-              <div class="nibs">${[[3, 'Fine'], [7, 'Medium'], [26, 'Fat']].map(([s, n]) => `<button type="button" class="nib" data-size="${s}" aria-label="${n} tip" aria-pressed="${s === 7}"><i></i></button>`).join('')}</div>
-              <button type="button" class="tool undo" aria-label="Undo">${icon('M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3')}</button>
-              <button type="button" class="tool clear" aria-label="Start over">${icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')}</button>
-              <button type="button" class="tool timer" aria-label="Timer off. Press to set one minute."><span>Timer</span></button>
-              <button type="button" class="pin-it quiet">Never mind</button>
-            </div>
-          </div>`;
-}
-
 function page({ title, description, path, image, apiUrl, wallHex, pageType, current, body, flat }) {
   const wall = flat ? wallHex : colors.wallColor(wallHex);
   const vars = flat ? `--c:${wallHex};--shade:${DARK_WALL}` : colorVars(wallHex);
@@ -262,7 +243,7 @@ ${body}
   <script src="/lib/titleCase.js"></script>
   <script src="/lib/colors.js"></script>
   <script src="/lib/poster.js"></script>
-  <script src="/draw.js"></script>
+  <script src="/art.js"></script>
   <script src="/wall.js"></script>
   <script src="/signup.js"></script>
 </body>
@@ -290,21 +271,25 @@ function dayPage({ prompt, today, older, apiUrl }) {
               ${stamp(prompt)}
             </div>
             <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.4)}</h1></div>
-            <canvas class="ink" aria-hidden="true"></canvas>
+            <figure class="art" data-clarity-mask="true" hidden><img alt=""></figure>
+            <p class="drop-hint" aria-hidden="true">Drop it on the flyer!</p>
             <div class="meta">
-              <button type="button" class="draw-btn"><img src="/pencil.png" alt="" width="30" height="30"><span>Draw it here</span></button>
-              <button type="button" class="link save-img" hidden>Save image</button>
-              <button type="button" class="link share" data-share-text="${escapeHtml(`${isToday ? 'Today you should draw' : `The drawing prompt for ${longDay(prompt.date)}`}: ${text} ✏️ ${prompt.hashtag}`)}" data-share-url="${escapeHtml(shareUrl)}">Share</button>
+              <input type="file" class="art-file" accept="image/*" tabindex="-1" aria-hidden="true" hidden>
+              <button type="button" class="big-btn drew-btn" data-when="idle" hidden><img src="/pencil.png" alt="" width="30" height="30"><span>I drew it!</span></button>
+              <button type="button" class="big-btn share-art" data-when="drawn" hidden><img src="/pencil.png" alt="" width="30" height="30"><span>Share it</span></button>
+              <button type="button" class="link save-art" data-when="drawn" hidden>Save image</button>
+              <button type="button" class="link swap-art" data-when="drawn" hidden>Swap</button>
+              <button type="button" class="link remove-art" data-when="drawn" hidden>Take down</button>
+              <button type="button" class="link share" data-when="idle" data-share-text="${escapeHtml(`${isToday ? 'Today you should draw' : `The drawing prompt for ${longDay(prompt.date)}`}: ${text} ✏️ ${prompt.hashtag}`)}" data-share-url="${escapeHtml(shareUrl)}">Share</button>
               <a class="link" href="${escapeHtml(caraUrl(prompt.hashtag))}" target="_blank" rel="noopener noreferrer">See it on Cara</a>
               <span class="post">Post it with ${escapeHtml(prompt.hashtag)}</span>
             </div>
           </section>
           <div class="dock">
             <div class="tabs" role="group" aria-label="Tear-off tabs">${tabs(prompt, today)}</div>
-            ${tray(prompt.background_color || '#2563EB')}
           </div>
         </div>
-        <p class="under">New prompt every midnight (US Eastern). Same one for everyone. Draw it your way!</p>
+        <p class="under">New prompt every midnight (US Eastern). Same one for everyone. Draw it your way, then put it up here. Your art stays on your device.</p>
       </main>
 ${olderFlyers(older, prompt.date, isToday ? 'home' : 'prompt-page')}`;
 

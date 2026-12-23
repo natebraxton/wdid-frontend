@@ -18,12 +18,12 @@
 
   function current() { return track.querySelector('.wall:not(.incoming)'); }
 
-  function toast(text) {
+  function toast(text, ms = 2600) {
     if (!toastEl) return;
     toastEl.textContent = text;
     toastEl.hidden = false;
     clearTimeout(toast.t);
-    toast.t = setTimeout(() => { toastEl.hidden = true; }, 2600);
+    toast.t = setTimeout(() => { toastEl.hidden = true; }, ms);
   }
 
   window.WDIDToast = toast;
@@ -86,7 +86,7 @@
     const y = scrollY;
     track.style.minHeight = old.offsetHeight + 'px';
     track.appendChild(nw);
-    if (window.WDIDDraw) WDIDDraw.init(nw);   // set the poster type before it slides in
+    if (window.WDIDArt) WDIDArt.init(nw);   // set the poster type before it slides in
 
     let anims;
     if (reduce.matches) {
@@ -276,6 +276,6 @@
     if (wall.dataset.page === 'random') initRandom(wall);
   }
 
-  if (window.WDIDDraw) WDIDDraw.init(current());
+  if (window.WDIDArt) WDIDArt.init(current());
   initWall(current());
 })();
