@@ -35,5 +35,17 @@ for (const c of random) {
 }
 check('unknown colour gets a computed shade', () => assert.ok(colors.contrast(colors.shadeFor('#88CCEE'), colors.PAPER) >= 7));
 
+const { setPoster, measure, LINE } = require('../lib/poster');
+for (const text of ['A Retired Explorer Standing on a Pirate Ship', 'A Wobbly Penguin Tiptoeing', 'A Porcelain Doll with Glowing Red Eyes Staring at a Spirit Board at a Midnight Séance', 'Ox']) {
+  for (const ratio of [0.34, 0.45, 0.98, 1.4]) {
+    check(`poster ${ratio}: ${text}`, () => {
+      const lines = setPoster(text, ratio);
+      assert.strictEqual(lines.map(l => l.text).join(' '), text, 'words kept in order');
+      for (const l of lines) assert.ok(l.k * measure(l.text) <= 1.005, `"${l.text}" fits the width`);
+      assert.ok(lines.reduce((h, l) => h + l.k * LINE, 0) <= ratio + 0.015, 'fits the height');
+    });
+  }
+}
+
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

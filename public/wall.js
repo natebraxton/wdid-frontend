@@ -26,6 +26,8 @@
     toast.t = setTimeout(() => { toastEl.hidden = true; }, 2600);
   }
 
+  window.WDIDToast = toast;
+
   // ============================================
   // TEAR + PUSH
   // ============================================
@@ -84,6 +86,7 @@
     const y = scrollY;
     track.style.minHeight = old.offsetHeight + 'px';
     track.appendChild(nw);
+    if (window.WDIDDraw) WDIDDraw.init(nw);   // set the poster type before it slides in
 
     let anims;
     if (reduce.matches) {
@@ -273,5 +276,6 @@
     if (wall.dataset.page === 'random') initRandom(wall);
   }
 
+  if (window.WDIDDraw) WDIDDraw.init(current());
   initWall(current());
 })();

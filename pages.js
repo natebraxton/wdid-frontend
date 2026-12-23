@@ -6,6 +6,7 @@
 
 const { titleCaseChicago } = require('./lib/titleCase');
 const colors = require('./lib/colors');
+const { setPoster } = require('./lib/poster');
 
 const SITE_URL = (process.env.SITE_URL || 'https://whatdoidraw.com').replace(/\/$/, '');
 const DARK_WALL = '#2E2E2E';
@@ -155,9 +156,6 @@ function signupNote(source) {
       </aside>`;
 }
 
-const STICKY = `
-      <p class="sticky">New prompt every midnight (US Eastern). Same one for everyone. Draw it your way!</p>`;
-
 // Six tear-off tabs. First = previous day (when there is one), last = next day (when there is
 // one), the rest = a random idea. On phones the 4th and 5th are hidden.
 function tabs(prompt, today) {
@@ -168,36 +166,82 @@ function tabs(prompt, today) {
   if (nextHref) kinds[5] = 'next';
   return kinds.map(kind => {
     if (kind === 'prev') {
-      return `<a class="tab prev" data-kind="prev" data-dir="-1" href="${prevHref}" aria-label="Tear for previous day's idea, ${escapeHtml(longDay(prompt.previous))}"><span><b class="arrow">←</b> Tear for previous<br>day's idea</span></a>`;
+      return `<a class="tab prev" data-kind="prev" data-dir="-1" href="${prevHref}" aria-label="Tear for previous day's idea, ${escapeHtml(longDay(prompt.previous))}"><span><b class="arrow">←</b> Tear for<br>previous day's idea</span></a>`;
     }
     if (kind === 'next') {
-      return `<a class="tab next" data-kind="next" data-dir="1" href="${nextHref}" aria-label="Tear for next day's idea, ${escapeHtml(longDay(prompt.next))}"><span>Tear for next<br>day's idea <b class="arrow">→</b></span></a>`;
+      return `<a class="tab next" data-kind="next" data-dir="1" href="${nextHref}" aria-label="Tear for next day's idea, ${escapeHtml(longDay(prompt.next))}"><span>Tear for<br>next day's idea <b class="arrow">→</b></span></a>`;
     }
     return `<a class="tab random" data-kind="random" data-dir="1" href="/random" aria-label="Tear for a random idea"><span>Tear for a<br>random idea</span></a>`;
   }).join('');
 }
 
+// A prompt set like a poster: every line sized to the full width (see lib/poster.js)
+function posterLines(text, ratio) {
+  return setPoster(text, ratio).map((l, i) =>
+    `<span class="line" style="--k:${l.k};--i:${i}">${escapeHtml(l.text)} </span>`).join('');
+}
+
 function miniFlyer(p, i) {
   const text = titleCaseChicago(p.prompt);
+  const looks = ['', ' solid', '', ' solid', ' solid', '', ' solid']; // paper and colour, never in stripes
   return `
-        <a class="mini${i % 3 === 2 ? ' torn' : ''}" href="/prompt/${p.date}" style="${colorVars(p.background_color)};--tilt:${[-1.2, 0.8, -0.4, 1.1][i % 4]}deg">
-          <span class="band" aria-hidden="true"></span>
+        <a class="mini${looks[i % 7]}" data-date="${p.date}" href="/prompt/${p.date}" style="${colorVars(p.background_color)};--tilt:${[-1.1, 0.7, -0.5, 1.2, 0.4][i % 5]}deg">
           <span class="date-tape">${escapeHtml(shortDay(p.date))}</span>
-          <span class="mini-prompt">${escapeHtml(text)}</span>
+          <span class="mini-prompt">${posterLines(text, 0.98)}</span>
           <span class="mini-tag">${escapeHtml(p.hashtag)}</span>
         </a>`;
 }
 
-function olderFlyers(list, exclude, heading = 'Older flyers') {
-  const items = (list || []).filter(p => p.date !== exclude).slice(0, 8);
-  if (!items.length) return '';
+// Email signup as one of the posters on the wall (handled by signup.js)
+function signupPoster(source) {
+  return `
+        <aside class="signup-poster" aria-labelledby="signup-${source}">
+          <h2 id="signup-${source}">${posterLines('Get Tomorrow’s Prompt by Email', 0.34)}</h2>
+          <div>
+            <form class="signup-form" data-source="${escapeHtml(source)}" novalidate>
+              <label for="email-${source}" class="sr">Email address</label>
+              <input type="email" id="email-${source}" name="email" placeholder="you@example.com" autocomplete="email" required>
+              <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+              <button type="submit">Pin me up</button>
+            </form>
+            <p class="signup-message" role="status" aria-live="polite">One a day, no spam. Unsubscribe anytime.</p>
+          </div>
+        </aside>`;
+}
+
+// Past prompts pasted edge to edge, with the signup poster among them
+function olderFlyers(list, exclude, source) {
+  const items = (list || []).filter(p => p.date !== exclude).slice(0, 8).map(miniFlyer);
+  items.splice(3, 0, signupPoster(source));
   return `
     <section class="older" aria-labelledby="older-h">
-      <h2 id="older-h" class="wall-heading">${heading}</h2>
-      <div class="mini-grid">${items.map(miniFlyer).join('')}
+      <div class="older-head">
+        <h2 id="older-h" class="wall-heading">Older flyers</h2>
+        <p class="tally">Missed one? Draw it now.</p>
+        <a class="paper-btn" href="/archive">All past prompts →</a>
       </div>
-      <p class="more"><a class="paper-btn" href="/archive">All past prompts →</a></p>
+      <div class="paste-up">${items.join('')}
+      </div>
     </section>`;
+}
+
+// The tray of markers that replaces the tabs while you draw
+function tray(hex) {
+  const day = colors.wallColor(hex);
+  const inks = [['#2E2E2E', 'Black'], [day, 'Today’s colour'], ['#EE6C4D', 'Coral'], ['#F4D35E', 'Yellow'], ['#059669', 'Green'], ['#0891B2', 'Teal']]
+    .filter(([c], i) => i < 2 || c !== day);
+  const marker = ([c, name], i) => `<button type="button" class="marker" data-color="${c}" aria-label="${name} marker" aria-pressed="${i === 0}" style="--ink:${c}"><i></i></button>`;
+  const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  return `<div class="tray" role="group" aria-label="Drawing tools" inert>
+            <div class="markers">${inks.map(marker).join('')}<button type="button" class="marker eraser" data-color="erase" aria-label="Eraser" aria-pressed="false"><i></i></button></div>
+            <div class="tools">
+              <div class="nibs">${[[3, 'Fine'], [7, 'Medium'], [26, 'Fat']].map(([s, n]) => `<button type="button" class="nib" data-size="${s}" aria-label="${n} tip" aria-pressed="${s === 7}"><i></i></button>`).join('')}</div>
+              <button type="button" class="tool undo" aria-label="Undo">${icon('M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3')}</button>
+              <button type="button" class="tool clear" aria-label="Start over">${icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')}</button>
+              <button type="button" class="tool timer" aria-label="Timer off. Press to set one minute."><span>Timer</span></button>
+              <button type="button" class="pin-it quiet">Never mind</button>
+            </div>
+          </div>`;
 }
 
 function page({ title, description, path, image, apiUrl, wallHex, pageType, current, body, flat }) {
@@ -217,6 +261,8 @@ ${body}
   <div class="toast" id="toast" role="status" hidden></div>
   <script src="/lib/titleCase.js"></script>
   <script src="/lib/colors.js"></script>
+  <script src="/lib/poster.js"></script>
+  <script src="/draw.js"></script>
   <script src="/wall.js"></script>
   <script src="/signup.js"></script>
 </body>
@@ -231,33 +277,36 @@ ${body}
 function dayPage({ prompt, today, older, apiUrl }) {
   const isToday = prompt.date === today;
   const text = titleCaseChicago(prompt.prompt);
-  const [d, m] = sizeFor(text);
   const long = formatDate(prompt.date);
   const shareUrl = `${SITE_URL}/prompt/${prompt.date}`;
 
   const body = `
       <main id="content" class="day">
-        <div class="flyer">
+        <div class="flyer poster" data-date="${prompt.date}" data-prompt="${escapeHtml(text)}" data-hashtag="${escapeHtml(prompt.hashtag)}">
           ${TAPE}
           <section class="sheet" aria-labelledby="prompt-title">
-            ${stamp(prompt)}
-            <span class="kicker">${isToday ? 'Today you should draw' : `The prompt for ${escapeHtml(longDay(prompt.date))}`}</span>
-            <h1 id="prompt-title" tabindex="-1" style="--size:${d}px;--size-m:${m}px">${escapeHtml(text)}</h1>
-            ${SQUIGGLE}
+            <div class="poster-top">
+              <span class="kicker${isToday ? '' : ' past'}">${isToday ? 'Today you should draw' : `The prompt for ${escapeHtml(longDay(prompt.date))}`}</span>
+              ${stamp(prompt)}
+            </div>
+            <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.4)}</h1></div>
+            <canvas class="ink" aria-hidden="true"></canvas>
             <div class="meta">
-              <span class="post">Post it with ${escapeHtml(prompt.hashtag)}</span>
+              <button type="button" class="draw-btn"><img src="/pencil.png" alt="" width="30" height="30"><span>Draw it here</span></button>
+              <button type="button" class="link save-img" hidden>Save image</button>
               <button type="button" class="link share" data-share-text="${escapeHtml(`${isToday ? 'Today you should draw' : `The drawing prompt for ${longDay(prompt.date)}`}: ${text} ✏️ ${prompt.hashtag}`)}" data-share-url="${escapeHtml(shareUrl)}">Share</button>
               <a class="link" href="${escapeHtml(caraUrl(prompt.hashtag))}" target="_blank" rel="noopener noreferrer">See it on Cara</a>
+              <span class="post">Post it with ${escapeHtml(prompt.hashtag)}</span>
             </div>
           </section>
-          <div class="tabs" role="group" aria-label="Tear-off tabs">${tabs(prompt, today)}</div>
+          <div class="dock">
+            <div class="tabs" role="group" aria-label="Tear-off tabs">${tabs(prompt, today)}</div>
+            ${tray(prompt.background_color || '#2563EB')}
+          </div>
         </div>
-        <div class="side">
-${signupNote(isToday ? 'home' : 'prompt-page')}
-${STICKY}
-        </div>
+        <p class="under">New prompt every midnight (US Eastern). Same one for everyone. Draw it your way!</p>
       </main>
-${olderFlyers(older, prompt.date)}`;
+${olderFlyers(older, prompt.date, isToday ? 'home' : 'prompt-page')}`;
 
   return page({
     title: isToday
@@ -284,7 +333,7 @@ function archivePage({ data, wallHex, apiUrl }) {
           <h1 class="wall-heading big" tabindex="-1">Past prompts</h1>
           <p class="note small-note">All ${total} daily prompts, newest first. Missed one? Pull it off the wall and draw it now.</p>
         </div>
-        <div class="mini-grid">${prompts.map(miniFlyer).join('')}
+        <div class="paste-up">${prompts.map(miniFlyer).join('')}
         </div>
         ${totalPages > 1 ? `<nav class="pager" aria-label="Archive pages">
           ${n > 1 ? link(n - 1, '← Newer', 'prev') : '<span class="paper-btn off" aria-hidden="true">← Newer</span>'}

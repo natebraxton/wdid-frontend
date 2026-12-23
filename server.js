@@ -140,7 +140,7 @@ app.get('/ai-policy', (req, res) => {
 });
 
 // Shared modules for the browser
-app.get(['/lib/titleCase.js', '/lib/colors.js'], (req, res) => {
+app.get(['/lib/titleCase.js', '/lib/colors.js', '/lib/poster.js'], (req, res) => {
   res.set('Cache-Control', 'public, max-age=3600');
   res.type('application/javascript').sendFile(path.join(__dirname, req.path));
 });
