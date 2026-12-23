@@ -66,7 +66,7 @@ async function todaysPrompt() {
 // The newest prompts, for the "Older flyers" wall
 async function recentPrompts() {
   try {
-    const data = await apiGet('/api/prompts?page=1&limit=9', 300);
+    const data = await apiGet('/api/prompts?page=1&limit=11', 300);
     return data ? data.prompts : [];
   } catch (error) {
     console.error('Recent prompts failed:', error.message);
@@ -119,16 +119,17 @@ app.get('/archive', async (req, res, next) => {
 
 app.get('/random', async (req, res, next) => {
   try {
-    let prompt;
+    let prompt, empty = false;
     try {
       prompt = await apiRandom();
     } catch (error) {
-      // The page still works: wall.js pulls a prompt in the browser
+      // The page still works: throw.js gets a prompt in the browser
       console.error('Random: first prompt failed:', error.message);
-      prompt = { prompt: 'Pull a new idea', background_color: '#DB2777' };
+      prompt = { prompt: 'Throw a ball', background_color: '#DB2777' };
+      empty = true;
     }
     res.set('Cache-Control', 'no-store');
-    res.send(pages.randomPage({ prompt, apiUrl: API_URL }));
+    res.send(pages.randomPage({ prompt, empty, apiUrl: API_URL }));
   } catch (error) {
     next(error);
   }
@@ -140,7 +141,7 @@ app.get('/ai-policy', (req, res) => {
 });
 
 // Shared modules for the browser
-app.get(['/lib/titleCase.js', '/lib/colors.js'], (req, res) => {
+app.get(['/lib/titleCase.js', '/lib/colors.js', '/lib/poster.js'], (req, res) => {
   res.set('Cache-Control', 'public, max-age=3600');
   res.type('application/javascript').sendFile(path.join(__dirname, req.path));
 });

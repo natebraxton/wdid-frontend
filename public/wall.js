@@ -3,28 +3,26 @@
 // 1. Tear-off tabs: the tab rips off and falls, then the whole wall pushes sideways and the
 //    next page's wall slides in. The next page is fetched and swapped in place (history keeps
 //    working); if anything fails we just follow the link.
-// 2. Random idea page: the filter strip flips over to show the filters on its back, and
-//    "Pull a new idea" asks the API for a prompt.
+// 2. Random idea page: loads throw.js.
 // 3. Share buttons.
 (function () {
-  const API_URL = window.WDID_API || 'https://wdid-api-production.up.railway.app';
   const track = document.getElementById('track');
   const live = document.getElementById('live');
   const toastEl = document.getElementById('toast');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  const titleCase = window.titleCaseChicago || (t => t);
-  const C = window.WDIDColors;
   let busy = false;
 
   function current() { return track.querySelector('.wall:not(.incoming)'); }
 
-  function toast(text) {
+  function toast(text, ms = 2600) {
     if (!toastEl) return;
     toastEl.textContent = text;
     toastEl.hidden = false;
     clearTimeout(toast.t);
-    toast.t = setTimeout(() => { toastEl.hidden = true; }, 2600);
+    toast.t = setTimeout(() => { toastEl.hidden = true; }, ms);
   }
+
+  window.WDIDToast = toast;
 
   // ============================================
   // TEAR + PUSH
@@ -39,22 +37,46 @@
     return { wall: document.importNode(wall, true), title: doc.title };
   }
 
+  // It rips across from one corner, hangs by the other for a moment, then flutters down
   function tearPiece(tab, dir) {
-    const rc = tab.getBoundingClientRect();
+    const rc = tab.getBoundingClientRect(), w = tab.offsetWidth, h = tab.offsetHeight;
     const piece = document.createElement('div');
     piece.className = 'piece ' + (tab.dataset.kind || '');
-    Object.assign(piece.style, { left: rc.left + 'px', top: rc.top + 'px', width: rc.width + 'px', height: rc.height + 'px' });
+    const s = dir > 0 ? -1 : 1;
+    Object.assign(piece.style, { left: rc.left + (rc.width - w) / 2 + 'px', top: rc.top + 'px', width: w + 'px', height: h + 'px', transformOrigin: s < 0 ? '0 0' : '100% 0' });
     piece.innerHTML = tab.innerHTML;
     document.body.appendChild(piece);
     tab.classList.add('gone');
-    const s = dir > 0 ? -1 : 1;
     const fall = innerHeight - rc.top + 260;
+    const at = (x, y, r, rx = 0) => `perspective(900px) translate(${s * x}px, ${y}px) rotate(${-s * r}deg) rotateX(${rx}deg)`;
     const anim = piece.animate([
-      { transform: 'translate(0,0) rotate(0deg)', easing: 'cubic-bezier(.2,.8,.4,1)' },
-      { transform: `translate(${s * 6}px, 14px) rotate(${s * -9}deg)`, offset: 0.2, easing: 'cubic-bezier(.55,0,1,.6)' },
-      { transform: `translate(${s * 90}px, ${fall}px) rotate(${s * 75}deg)` }
-    ], { duration: 1000, fill: 'both' });
+      { transform: at(0, 0, 0), easing: 'cubic-bezier(.2,.8,.4,1)' },
+      { transform: at(0, 2, -13, -16), offset: 0.2, easing: 'cubic-bezier(.5,0,.9,.5)' },
+      { transform: at(24, fall * .3, 8, 34), offset: 0.52, easing: 'linear' },
+      { transform: at(4, fall * .62, -16, -28), offset: 0.76, easing: 'linear' },
+      { transform: at(46, fall, 22, 30) }
+    ], { duration: 1150, fill: 'both' });
     anim.finished.then(() => piece.remove(), () => piece.remove());
+  }
+
+  // "Come back tomorrow": goes to the email signup when that's on the page, otherwise says
+  // how long until the next prompt (midnight US Eastern)
+  function tearTomorrow(tab) {
+    if (!reduce.matches) tearPiece(tab, 1);
+    const email = current().querySelector('.signup-form input[type="email"]');
+    if (window.gtag) gtag('event', 'tear_tomorrow');
+    if (email) {
+      setTimeout(() => {
+        email.closest('.signup-poster').scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth', block: 'center' });
+        email.focus({ preventScroll: true });
+      }, reduce.matches ? 0 : 500);
+      return;
+    }
+    const [h, m] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).filter(p => p.type === 'hour' || p.type === 'minute').map(p => Number(p.value));
+    const left = 1440 - (h * 60 + m), hours = Math.round(left / 60);
+    const when = left < 60 ? `${left} minute${left === 1 ? '' : 's'}` : `${hours} hour${hours === 1 ? '' : 's'}`;
+    toast(`See you tomorrow! The next prompt goes up in ${when}.`, 4500);
   }
 
   async function go(url, dir, tab) {
@@ -84,6 +106,7 @@
     const y = scrollY;
     track.style.minHeight = old.offsetHeight + 'px';
     track.appendChild(nw);
+    if (window.WDIDArt) WDIDArt.init(nw);   // set the poster type before it slides in
 
     let anims;
     if (reduce.matches) {
@@ -110,7 +133,7 @@
     const tabs = nw.querySelectorAll('.tab');
     const same = tabs[tabIndex];
     const h1 = nw.querySelector('h1');
-    (same && same.offsetParent ? same : h1).focus({ preventScroll: true });
+    (same && same.offsetParent && same.tabIndex === 0 ? same : h1).focus({ preventScroll: true });
     const kicker = nw.querySelector('.kicker');
     live.textContent = `${kicker ? kicker.textContent + ' ' : ''}${h1 ? h1.textContent : ''}`;
     if (window.gtag) gtag('event', 'page_view', { page_location: location.href, page_title: document.title });
@@ -118,6 +141,8 @@
   }
 
   track.addEventListener('click', e => {
+    const tomorrow = e.target.closest('.tab.tomorrow');
+    if (tomorrow) { if (!busy && !tomorrow.classList.contains('gone')) tearTomorrow(tomorrow); return; }
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const link = e.target.closest('a.tab, a[data-dir]');
     if (!link || link.classList.contains('gone')) return;
@@ -158,120 +183,25 @@
   });
 
   // ============================================
-  // RANDOM IDEA PAGE
+  // RANDOM IDEA PAGE (throw.js, loaded when it's needed)
   // ============================================
 
-  function sizeFor(text) {
-    const n = text.length;
-    const f = n <= 32 ? 1 : n <= 44 ? 0.88 : n <= 58 ? 0.76 : n <= 72 ? 0.66 : 0.58;
-    return [Math.round(92 * f * 0.9), Math.round(46 * f)];
-  }
-
-  function initRandom(wall) {
-    const strip = wall.querySelector('#strip');
-    if (!strip || strip.dataset.ready) return;
-    strip.dataset.ready = '1';
-    const stage = wall.querySelector('#stage');
-    const front = wall.querySelector('#front');
-    const back = wall.querySelector('#back');
-    const h1 = wall.querySelector('h1');
-    const pullBtn = wall.querySelector('#pull');
-    const share = wall.querySelector('.share');
-    const state = { vibe: 'Any', critters: 'Some', stuff: 'Some', place: 'No' };
-    const pause = ms => new Promise(r => setTimeout(r, reduce.matches ? 0 : ms));
-    let opener = null, flipping = false;
-
-    const fitStage = face => stage.style.setProperty('--h', face.offsetHeight + 'px');
-    const renderFront = () => wall.querySelectorAll('[data-show]').forEach(el => { el.textContent = state[el.dataset.show]; });
-    const setExpanded = v => front.querySelectorAll('.ftab').forEach(t => t.setAttribute('aria-expanded', String(v)));
-
-    async function openBack(tab) {
-      if (flipping || strip.classList.contains('flipped')) return;
-      flipping = true;
-      opener = tab;
-      for (const k of Object.keys(state)) {
-        const r = back.querySelector(`input[name="${k}"][value="${state[k]}"]`);
-        if (r) r.checked = true;
-      }
-      strip.classList.add('lifted'); await pause(260);
-      fitStage(back); strip.classList.add('flipped'); await pause(640);
-      strip.classList.remove('lifted');
-      front.inert = true; back.inert = false; setExpanded(true);
-      const target = back.querySelector(`#g-${tab ? tab.dataset.focus : 'vibe'} input:checked`) || back.querySelector('input');
-      target.focus({ preventScroll: true });
-      live.textContent = 'Filter strip flipped over. Pick your filters, then choose Done.';
-      flipping = false;
-    }
-
-    // Done and Escape both keep the picks
-    async function closeBack() {
-      if (flipping || !strip.classList.contains('flipped')) return;
-      flipping = true;
-      const fd = new FormData(back);
-      for (const k of Object.keys(state)) state[k] = fd.get(k) || state[k];
-      renderFront();
-      strip.classList.add('lifted'); await pause(260);
-      fitStage(front); strip.classList.remove('flipped'); await pause(640);
-      strip.classList.remove('lifted');
-      back.inert = true; front.inert = false; setExpanded(false);
-      (opener || front.querySelector('.ftab')).focus({ preventScroll: true });
-      live.textContent = `Filters set: vibe ${state.vibe}, critters ${state.critters}, stuff ${state.stuff}, place ${state.place}.`;
-      flipping = false;
-    }
-
-    async function pull() {
-      pullBtn.disabled = true;
-      const filters = {
-        animalRarity: { Some: 'Some', No: 'None', Only: 'Only' }[state.critters],
-        objectRarity: { Some: 'Some', No: 'None', Only: 'Only' }[state.stuff]
-      };
-      if (state.vibe !== 'Any') filters.vibe = state.vibe;
-      try {
-        const response = await fetch(`${API_URL}/api/random`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ includeScene: state.place === 'Yes', filters })
-        });
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        const data = await response.json();
-        const text = titleCase(data.prompt);
-        const [d, m] = sizeFor(text);
-        h1.classList.add('swap');
-        await pause(200);
-        h1.textContent = text;
-        h1.style.setProperty('--size', d + 'px');
-        h1.style.setProperty('--size-m', m + 'px');
-        if (C && data.background_color) {
-          const wallC = C.wallColor(data.background_color);
-          wall.style.setProperty('--c', wallC);
-          wall.style.setProperty('--shade', C.shadeFor(data.background_color));
-          document.body.style.backgroundColor = wallC;
-        }
-        if (share) share.dataset.shareText = `Can you draw ${text}? ✏️ #WDID`;
-        h1.classList.remove('swap');
-        live.textContent = `New idea: ${text}`;
-      } catch (error) {
-        live.textContent = 'Couldn’t get a new idea. Try different filters, or try again.';
-        toast('Couldn’t get a new idea. Try again.');
-      } finally {
-        pullBtn.disabled = false;
-      }
-    }
-
-    front.addEventListener('click', e => { const t = e.target.closest('.ftab'); if (t) openBack(t); });
-    back.addEventListener('submit', e => { e.preventDefault(); closeBack(); });
-    wall.addEventListener('keydown', e => { if (e.key === 'Escape') closeBack(); });
-    pullBtn.addEventListener('click', pull);
-    addEventListener('resize', () => fitStage(strip.classList.contains('flipped') ? back : front));
-    renderFront();
-    fitStage(front);
-    // The server couldn't reach the API: get the first idea here
-    if (h1.textContent.trim() === 'Pull a new idea') pull();
+  const scripts = {};
+  const loadScript = src => scripts[src] || (scripts[src] = new Promise((ok, no) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = ok; el.onerror = () => { delete scripts[src]; no(new Error(src)); };
+    document.head.appendChild(el);
+  }));
+  async function initRandom(wall) {
+    if (!reduce.matches) await loadScript('/vendor/matter-0.20.0.min.js').catch(() => {});   // works without it, minus the balls
+    await loadScript('/throw.js');
+    if (wall.isConnected) WDIDThrow.init(wall);
   }
 
   function initWall(wall) {
-    if (wall.dataset.page === 'random') initRandom(wall);
+    if (wall.dataset.page === 'random') initRandom(wall).catch(() => toast('Something didn’t load. Refresh to try again.'));
   }
 
+  if (window.WDIDArt) WDIDArt.init(current());
   initWall(current());
 })();
