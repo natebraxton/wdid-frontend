@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WDID photo list</title>
+<style>
+  body { margin: 0; background: #f4f1e8; color: #1b1a17; font: 500 17px/1.4 Allo, system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: #f4f1e8; border-bottom: 2.5px solid; padding: 12px 20px; display: flex; gap: 14px 20px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; }
+  input { font: inherit; padding: 9px 12px; border: 2.5px solid #1b1a17; background: #fff; border-radius: 0; min-width: 0; }
+  #find { flex: 1 1 200px; max-width: 360px; }
+  label { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+  main { padding: 6px 20px 60px; }
+  section { padding: 18px 0; border-bottom: 1.5px solid #cfcabb; content-visibility: auto; contain-intrinsic-size: auto 250px; }
+  h2 { margin: 0; font-size: 20px; }
+  .used { margin: 0 0 10px; font-size: 15px; color: #565247; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  figure { margin: 0; position: relative; }
+  figure img { display: block; height: 130px; min-width: 70px; max-width: 230px; object-fit: cover; background: #ddd9cd; }
+  figure.gone img { opacity: .15; }
+  figure button { position: absolute; right: 0; bottom: 0; }
+  button { font: inherit; font-weight: 700; font-size: 15px; min-height: 40px; padding: 5px 13px; border: 0; background: #1b1a17; color: #fff; cursor: pointer; }
+  form { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+  form input { flex: 1 1 260px; max-width: 460px; font-size: 15px; }
+  a { color: inherit; }
+  .msg { color: #a11; font-weight: 600; }
+  :focus-visible { outline: 4px solid #2563EB; outline-offset: 2px; }
+</style>
+<header>
+  <h1>WDID photo list</h1>
+  <input id="find" type="search" placeholder="Find a word" aria-label="Find a word">
+  <label><input id="few" type="checkbox"> Only words with fewer than 4</label>
+  <span id="count" role="status"></span>
+</header>
+<main></main>
+<script>
+  const main = document.querySelector('main'), find = document.querySelector('#find'), few = document.querySelector('#few');
+  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const send = async (to, body) => {
+    const r = await fetch(to, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error); return d;
+  };
+  let list;
+  function figure(set, photo) {
+    const f = el('figure', {}), b = el('button', { type: 'button', textContent: 'Remove' });
+    const page = 'https://commons.wikimedia.org/wiki/' + encodeURIComponent(photo.file.replace(/ /g, '_'));
+    f.append(el('a', { href: page, target: '_blank', rel: 'noopener', title: photo.file }, el('img', { src: photo.thumb, loading: 'lazy', alt: photo.file })), b);
+    let at = 0;
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        if (f.classList.contains('gone')) { await send('/add', { set, photo, at }); list.photos[set].splice(at, 0, photo); }
+        else { at = list.photos[set].indexOf(photo); await send('/remove', { set, file: photo.file }); list.photos[set].splice(at, 1); }
+        b.textContent = f.classList.toggle('gone') ? 'Put back' : 'Remove';
+      } catch (e) { alert(e.message || 'That didn’t save. Is the photo page still running?'); }
+      b.disabled = false; count();
+    };
+    return f;
+  }
+  function section(set, words) {
+    const row = el('div', { className: 'row' }, ...list.photos[set].map(p => figure(set, p)));
+    const input = el('input', { placeholder: 'Paste a Wikimedia Commons photo link', ariaLabel: 'Photo link for ' + set }), msg = el('span', { className: 'msg' });
+    const form = el('form', {}, input, el('button', { textContent: 'Add' }), el('a', { href: 'https://commons.wikimedia.org/w/index.php?' + new URLSearchParams({ search: set, title: 'Special:MediaSearch', type: 'image' }), target: '_blank', rel: 'noopener', textContent: 'Find one' }), msg);
+    form.onsubmit = async e => {
+      e.preventDefault(); msg.textContent = '';
+      try { const p = await send('/add', { set, link: input.value }); list.photos[set].push(p); row.append(figure(set, p)); input.value = ''; count(); }
+      catch (err) { msg.textContent = err.message; }
+    };
+    const s = el('section', {}, el('h2', { textContent: words[0] }), el('p', { className: 'used', textContent: words.length > 1 ? 'Also used for: ' + words.slice(1).join(', ') : '' }), row, form);
+    s.dataset.words = (words.join('|') + '|' + set).toLowerCase(); s.dataset.set = set;
+    return s;
+  }
+  function count() {
+    const n = Object.values(list.photos);
+    document.querySelector('#count').textContent = `${n.flat().length.toLocaleString()} photos, ${n.length} sets`;
+  }
+  function filter() {
+    const q = find.value.trim().toLowerCase();
+    for (const s of main.children) s.hidden = !s.dataset.words.includes(q) || few.checked && list.photos[s.dataset.set].length >= 4;
+  }
+  fetch('/list').then(r => r.json()).then(d => {
+    list = d;
+    const uses = {};
+    for (const [w, set] of Object.entries(d.words)) (uses[set] = uses[set] || []).push(w);
+    main.append(...Object.keys(d.photos).map(set => section(set, uses[set] || [set])).sort((a, b) => a.dataset.words.localeCompare(b.dataset.words)));
+    count(); find.oninput = few.onchange = filter;
+  });
+</script>
+</html>

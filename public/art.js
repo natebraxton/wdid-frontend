@@ -107,7 +107,11 @@
         s.className = 'line';
         s.style.setProperty('--k', l.k);
         s.style.setProperty('--i', i);
-        s.textContent = l.text + ' ';
+        for (const word of l.text.split(' ')) {       // each word can be tapped (refs.js)
+          const w = document.createElement('span');
+          w.className = 'w'; w.textContent = word;
+          s.append(w, ' ');
+        }
         return s;
       }));
     }

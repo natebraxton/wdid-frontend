@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const pages = require('./pages');
 const { renderPromptImage } = require('./og');
+const { photosFor } = require('./lib/photos');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -138,6 +139,12 @@ app.get('/random', async (req, res, next) => {
 app.get('/ai-policy', (req, res) => {
   res.set('Cache-Control', 'public, max-age=3600');
   res.send(pages.aiPolicyPage({ apiUrl: API_URL }));
+});
+
+// Photo references for refs.js, from the checked list only
+app.get('/photos', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.json(photosFor(typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : ''));
 });
 
 // Shared modules for the browser

@@ -162,10 +162,18 @@ function tabs(prompt, today) {
 }
 
 // A prompt set like a poster: every line sized to the full width (see lib/poster.js)
-function posterLines(text, ratio) {
+// With `tap`, each word is its own span, for looking up photos (refs.js)
+function posterLines(text, ratio, tap) {
+  const words = t => tap ? t.split(' ').map(w => `<span class="w">${escapeHtml(w)}</span>`).join(' ') : escapeHtml(t);
   return setPoster(text, ratio).map((l, i) =>
-    `<span class="line" style="--k:${l.k};--i:${i}">${escapeHtml(l.text)} </span>`).join('');
+    `<span class="line" style="--k:${l.k};--i:${i}">${words(l.text)} </span>`).join('');
 }
+
+// The prompt's pieces, so refs.js knows "bowling ball" is one thing
+function partsAttr({ subject, action, item, scene }) {
+  return `data-parts="${escapeHtml(JSON.stringify({ subject, action, item, scene }))}"`;
+}
+const REFS_BUTTON = '<button type="button" class="link refs-btn">Photos</button>';
 
 function miniFlyer(p, i) {
   const text = titleCaseChicago(p.prompt);
@@ -230,6 +238,7 @@ ${body}
   <script src="/lib/colors.js"></script>
   <script src="/lib/poster.js"></script>
   <script src="/art.js"></script>
+  <script src="/refs.js"></script>
   <script src="/wall.js"></script>
   <script src="/signup.js"></script>
 </body>
@@ -249,14 +258,14 @@ function dayPage({ prompt, today, older, apiUrl }) {
 
   const body = `
       <main id="content" class="day">
-        <div class="flyer poster" data-date="${prompt.date}" data-prompt="${escapeHtml(text)}" data-hashtag="${escapeHtml(prompt.hashtag)}">
+        <div class="flyer poster" data-date="${prompt.date}" data-prompt="${escapeHtml(text)}" data-hashtag="${escapeHtml(prompt.hashtag)}" ${partsAttr(prompt)}>
           ${TAPE}
           <section class="sheet" aria-labelledby="prompt-title">
             <div class="poster-top">
               <span class="kicker${isToday ? '' : ' past'}">${isToday ? 'Today you should draw' : `The prompt for ${escapeHtml(longDay(prompt.date))}`}</span>
               ${stamp(prompt)}
             </div>
-            <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.4)}</h1></div>
+            <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.4, true)}</h1></div>
             <figure class="art" data-clarity-mask="true" hidden><img alt=""></figure>
             <p class="drop-hint" aria-hidden="true">Drop it on the flyer!</p>
             <div class="meta">
@@ -266,8 +275,9 @@ function dayPage({ prompt, today, older, apiUrl }) {
               <button type="button" class="link save-art" data-when="drawn" hidden>Save image</button>
               <button type="button" class="link swap-art" data-when="drawn" hidden>Swap</button>
               <button type="button" class="link remove-art" data-when="drawn" hidden>Take down</button>
+              ${REFS_BUTTON}
               <button type="button" class="link share" data-when="idle" data-share-text="${escapeHtml(`${isToday ? 'Today you should draw' : `The drawing prompt for ${longDay(prompt.date)}`}: ${text} ✏️ ${prompt.hashtag}`)}" data-share-url="${escapeHtml(shareUrl)}">Share</button>
-              <a class="link" href="${escapeHtml(caraUrl(prompt.hashtag))}" target="_blank" rel="noopener noreferrer">See it on Cara</a>
+              <a class="link cara" href="${escapeHtml(caraUrl(prompt.hashtag))}" target="_blank" rel="noopener noreferrer">See it on Cara</a>
               <span class="post">Post it with ${escapeHtml(prompt.hashtag)}</span>
             </div>
           </section>
@@ -335,15 +345,16 @@ function randomPage({ prompt, apiUrl, empty = false }) {
   const body = `
       <main id="content" class="random">
         <div class="throw-stage" data-color="${escapeHtml(color)}"${empty ? ' data-empty="1"' : ''}>
-          <div class="poster idea" data-prompt="${escapeHtml(text)}">
+          <div class="poster idea" data-prompt="${escapeHtml(text)}" ${partsAttr(prompt)}>
             <div class="idea-card">
               ${TAPE}
               <section class="sheet" aria-labelledby="prompt-title">
                 <canvas class="stains" aria-hidden="true"></canvas>
                 <div class="poster-top"><span class="kicker">Maybe you could draw…</span></div>
-                <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.36)}</h1></div>
+                <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.36, true)}</h1></div>
                 <div class="meta">
                   <button type="button" class="big-btn throw-btn">Throw one for me</button>
+                  ${REFS_BUTTON}
                   <button type="button" class="link flip-btn" aria-controls="filters" aria-expanded="false">Filters</button>
                   <button type="button" class="link timer-btn" aria-label="Timer off. Press to set 30 seconds.">Timer</button>
                   <button type="button" class="link share" data-share-text="${escapeHtml(`Can you draw ${text}? ✏️ #WDID`)}" data-share-url="${SITE_URL}/random">Share</button>

@@ -125,7 +125,8 @@
         body: JSON.stringify({ includeScene: filters.place === 'Yes', filters: f }), signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined
       });
       if (!response.ok) throw new Error('HTTP ' + response.status);
-      return window.titleCaseChicago((await response.json()).prompt);
+      const { prompt, subject, action, item, scene } = await response.json();
+      return { text: window.titleCaseChicago(prompt), parts: JSON.stringify({ subject, action, item, scene }) };
     }
     function stock() {
       while (ready.length < 3) {
@@ -139,8 +140,8 @@
       for (let tries = 0; tries < 3; tries++) {
         stock();
         try {
-          const text = await ready.shift();
-          if (mine === batch && text !== poster.dataset.prompt) return text;
+          const idea = await ready.shift();
+          if (mine === batch && idea.text !== poster.dataset.prompt) return idea;
           if (mine !== batch) return nextPrompt();
         } catch (e) { if (tries === 2) throw e; }
       }
@@ -148,12 +149,14 @@
     }
 
     // ----- the prompt on the poster -----
-    let now = { text: poster.dataset.prompt, color: stage.dataset.color };
+    let now = { text: poster.dataset.prompt, parts: poster.dataset.parts, color: stage.dataset.color };
     const past = [];
     function setPrompt(next, remember = true) {
       if (remember) { past.push(now); if (past.length > 50) past.shift(); }
       now = next;
+      if (window.WDIDRefs) window.WDIDRefs.close(false);
       poster.dataset.prompt = next.text;
+      poster.dataset.parts = next.parts;
       wall.style.setProperty('--c', C.wallColor(next.color));
       wall.style.setProperty('--shade', C.shadeFor(next.color));
       document.body.style.backgroundColor = C.wallColor(next.color);
@@ -198,11 +201,11 @@
       });
       g.fillRect(0, 0, w, h);
 
-      let text = null;
-      try { text = await wanted; } catch (e) { say('Couldn’t get a new idea. Check your connection and throw another.', 4000); }
+      let idea = null;
+      try { idea = await wanted; } catch (e) { say('Couldn’t get a new idea. Check your connection and throw another.', 4000); }
       if (!alive()) return;
-      if (text) {
-        setPrompt({ text, color });
+      if (idea) {
+        setPrompt({ ...idea, color });
         stain(color, s, clamp((x + st.left - sr.left) / sr.width, 0, 1), clamp((y + st.top - sr.top) / sr.height, 0, 1));
         track('random_throw', { vibe: filters.vibe });
       }
@@ -403,7 +406,7 @@
     // ============================================
 
     async function plainSwap() {
-      try { setPrompt({ text: await nextPrompt(), color: pick(PALETTE.filter(c => c !== now.color)) }); hint.classList.add('gone'); }
+      try { setPrompt({ ...await nextPrompt(), color: pick(PALETTE.filter(c => c !== now.color)) }); hint.classList.add('gone'); }
       catch (e) { say('Couldn’t get a new idea. Try again.'); }
     }
     $('.throw-btn').addEventListener('click', () => {
