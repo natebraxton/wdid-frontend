@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/run.js"
+    "test": "node test/run.js",
+    "photos": "node tools/photos.js"
   },
   "keywords": [],
   "author": "",
