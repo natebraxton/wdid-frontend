@@ -1,8 +1,8 @@
 // Server-rendered pages for the Color Wall design: today's flyer, one page per daily prompt,
 // the archive, the random idea page, the AI policy and the 404. Plain template strings.
 //
-// Every page is one ".wall" inside "#track". wall.js swaps walls in place when a tab is torn,
-// so a page must work on its own (real links, no JavaScript needed to read it).
+// Every page is one ".wall" inside "#track" and works on its own (real links, no JavaScript
+// needed to read it).
 
 const { titleCaseChicago } = require('./lib/titleCase');
 const colors = require('./lib/colors');
@@ -10,8 +10,7 @@ const { setPoster } = require('./lib/poster');
 
 const SITE_URL = (process.env.SITE_URL || 'https://whatdoidraw.com').replace(/\/$/, '');
 const DARK_WALL = '#2E2E2E';
-// Email signup is hidden until the email side is ready. SIGNUP=on brings back the form, and
-// tearing "Come back tomorrow" then goes to it.
+// Email signup is hidden until the email side is ready. SIGNUP=on brings back the form.
 const SIGNUP = process.env.SIGNUP === 'on';
 
 function escapeHtml(text) {
@@ -132,35 +131,6 @@ function stamp(prompt) {
         <text x="100" y="124" text-anchor="middle" font-weight="700" font-size="14" letter-spacing="2">${stampDate(prompt.date)}</text></g></svg>`;
 }
 
-// Tear-off tabs. First = previous day, last = next day ("Come back tomorrow" on today's flyer),
-// the rest = a random idea. All 14 are in the page and wall.css shows as many as fit (5 on a
-// phone), so only the first random one is offered to the keyboard and screen readers.
-const TABS = 14;
-const LEFT = 'M22 8H3M9 2L3 8l6 6', RIGHT = 'M2 8h19M15 2l6 6-6 6';
-const TILT = [-.5, .6, -.3, .9, -.7, .3, -.9, .5, -.2, .8, -.6, .4, -.8, .5];
-const LIFT = [8, 20, 5, 26, 12, 3, 22, 9, 28, 6, 16, 24, 4, 14];
-
-function tabs(prompt, today) {
-  const isToday = prompt.date === today;
-  const nextHref = prompt.next ? (prompt.next === today ? '/' : `/prompt/${prompt.next}`) : null;
-  const taken = 5 + Number(prompt.id || 0) % 2;    // somebody already took one (wide screens only)
-  const face = (small, big, arrow = '') => `<span class="tab-text"><small>${small}</small><b>${big}</b></span>${arrow && `<svg class="arrow" viewBox="0 0 24 16" width="24" height="16" aria-hidden="true"><path d="${arrow}" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`}`;
-  return Array.from({ length: TABS }, (_, i) => {
-    const look = `style="--tilt:${TILT[i]}deg;--lift:${LIFT[i]}deg"`;
-    if (i === 0 && prompt.previous) {
-      return `<a class="tab prev" ${look} data-kind="prev" data-dir="-1" href="/prompt/${prompt.previous}" aria-label="Tear for the previous day's idea, ${escapeHtml(longDay(prompt.previous))}">${isToday ? face('Tear for', 'Yesterday', LEFT) : face('Tear for the', 'Day before', LEFT)}</a>`;
-    }
-    if (i === TABS - 1 && isToday) {
-      return `<button type="button" class="tab tomorrow" ${look} data-kind="tomorrow" data-dir="1">${face('Come back', 'Tomorrow')}</button>`;
-    }
-    if (i === TABS - 1 && nextHref) {
-      return `<a class="tab next" ${look} data-kind="next" data-dir="1" href="${nextHref}" aria-label="Tear for the next day's idea, ${escapeHtml(longDay(prompt.next))}">${face('Tear for the', 'Day after', RIGHT)}</a>`;
-    }
-    const extra = i > 1 ? ' tabindex="-1" aria-hidden="true"' : ' aria-label="Tear for a random idea"';
-    return `<a class="tab random${i === taken ? ' taken' : ''}" ${look} data-kind="random" data-dir="1" href="/random"${extra}>${face('Tear for a', 'Random idea')}</a>`;
-  }).join('');
-}
-
 // A prompt set like a poster: every line sized to the full width (see lib/poster.js)
 // With `tap`, each word is its own span, for looking up photos (refs.js)
 function posterLines(text, ratio, tap) {
@@ -256,9 +226,9 @@ function dayPage({ prompt, today, older, apiUrl }) {
   const long = formatDate(prompt.date);
   const shareUrl = `${SITE_URL}/prompt/${prompt.date}`;
 
-  const body = `
-      <main id="content" class="day">
-        <div class="flyer poster" data-date="${prompt.date}" data-prompt="${escapeHtml(text)}" data-hashtag="${escapeHtml(prompt.hashtag)}" ${partsAttr(prompt)}>
+  const color = prompt.background_color || '#2563EB';
+
+  const poster = `<div class="flyer poster" data-date="${prompt.date}" data-prompt="${escapeHtml(text)}" data-hashtag="${escapeHtml(prompt.hashtag)}" ${partsAttr(prompt)}>
           ${TAPE}
           <section class="sheet" aria-labelledby="prompt-title">
             <div class="poster-top">
@@ -281,10 +251,18 @@ function dayPage({ prompt, today, older, apiUrl }) {
               <span class="post">Post it with ${escapeHtml(prompt.hashtag)}</span>
             </div>
           </section>
-          <div class="dock">
-            <div class="tabs" role="group" aria-label="Tear-off tabs">${tabs(prompt, today)}</div>
-          </div>
-        </div>
+        </div>`;
+
+  // Today's poster has the ball pit under it: a throw swaps in the random idea poster
+  const body = `
+      <main id="content" class="day${isToday ? ' home' : ''}">
+        ${isToday ? `<div class="throw-stage" data-color="${escapeHtml(color)}">
+        ${poster}
+          ${ideaPoster()}
+          <a class="throw-hint throw-btn" href="/random">Throw a ball for a random idea!</a>
+          <div class="pit"></div>
+          <canvas class="balls" aria-hidden="true"></canvas>
+        </div>` : poster}
         <p class="under">New prompt every midnight (US Eastern). Same one for everyone. Draw it your way, then put it up here. Your art stays on your device.</p>
       </main>
 ${olderFlyers(older, prompt.date, isToday ? 'home' : 'prompt-page')}`;
@@ -299,7 +277,7 @@ ${olderFlyers(older, prompt.date, isToday ? 'home' : 'prompt-page')}`;
     path: isToday ? '/' : `/prompt/${prompt.date}`,
     image: `/og/${prompt.date}.png`,
     apiUrl, body,
-    wallHex: prompt.background_color || '#2563EB',
+    wallHex: color,
     pageType: isToday ? 'today' : 'day',
     current: isToday ? 'today' : null
   });
@@ -337,21 +315,17 @@ function radioGroup(name, legend, options) {
     `<label class="opt"><input type="radio" name="${name}" value="${value}"${i === 0 ? ' checked' : ''}><span>${label}</span></label>`).join('')}</div></fieldset>`;
 }
 
-// Random idea page: throw a ball at the poster for a new prompt (throw.js). Filters are on the
-// back of the poster.
-function randomPage({ prompt, apiUrl, empty = false }) {
-  const text = titleCaseChicago(prompt.prompt);
-  const color = prompt.background_color || '#DB2777';
-  const body = `
-      <main id="content" class="random">
-        <div class="throw-stage" data-color="${escapeHtml(color)}"${empty ? ' data-empty="1"' : ''}>
-          <div class="poster idea" data-prompt="${escapeHtml(text)}" ${partsAttr(prompt)}>
+// The random idea poster, with filters on its back. Without a prompt it waits, hidden, on the home
+// page until the first ball is thrown (throw.js).
+function ideaPoster(prompt) {
+  const text = prompt ? titleCaseChicago(prompt.prompt) : '';
+  return `<div class="poster idea" ${prompt ? `data-prompt="${escapeHtml(text)}" ${partsAttr(prompt)}` : 'hidden'}>
             <div class="idea-card">
               ${TAPE}
-              <section class="sheet" aria-labelledby="prompt-title">
+              <section class="sheet" aria-labelledby="idea-title">
                 <canvas class="stains" aria-hidden="true"></canvas>
                 <div class="poster-top"><span class="kicker">Maybe you could draw…</span></div>
-                <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.36, true)}</h1></div>
+                <div class="type"><h1 id="idea-title" tabindex="-1">${prompt ? posterLines(text, 0.36, true) : ''}</h1></div>
                 <div class="meta">
                   <button type="button" class="big-btn throw-btn">Throw one for me</button>
                   ${REFS_BUTTON}
@@ -371,7 +345,16 @@ function randomPage({ prompt, apiUrl, empty = false }) {
                 </div>
               </form>
             </div>
-          </div>
+          </div>`;
+}
+
+// Random idea page: throw a ball at the poster for a new prompt (throw.js)
+function randomPage({ prompt, apiUrl, empty = false }) {
+  const color = prompt.background_color || '#DB2777';
+  const body = `
+      <main id="content" class="random">
+        <div class="throw-stage" data-color="${escapeHtml(color)}"${empty ? ' data-empty="1"' : ''}>
+          ${ideaPoster(prompt)}
           <p class="throw-hint" aria-hidden="true">Throw a ball at the poster!</p>
           <div class="pit"></div>
           <canvas class="balls" aria-hidden="true"></canvas>

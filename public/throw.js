@@ -1,11 +1,12 @@
-// The random idea page: a pit of balls under a poster. Throw a ball at the poster and it splats,
+// The ball pit under the poster on the home and random idea pages. Throw a ball at the poster and it splats,
 // paint in that ball's colour covers the whole screen, then runs down to show a new prompt.
 //
 //   drag and let go   throw it (real physics, Matter.js)
 //   tap a ball        it throws itself; "Throw one for me" does the same from the keyboard
 //   tap empty floor   the balls nearby jump
 //
-// Loaded by wall.js only on this page. With reduced motion there are no balls or paint: the
+// On the home page the first throw takes today's poster down and puts the random idea poster up.
+// Loaded by wall.js only where there is a pit. With reduced motion there are no balls or paint: the
 // button just swaps the prompt.
 (function () {
   const API_URL = window.WDID_API;
@@ -107,7 +108,9 @@
     if (!stage || stage.dataset.ready) return;
     stage.dataset.ready = '1';
     const $ = s => stage.querySelector(s);
-    const poster = $('.idea'), card = $('.idea-card'), sheet = $('.sheet'), back = $('.back'), h1 = $('h1');
+    const idea = $('.idea'), back = $('.back'), h1 = idea.querySelector('h1');
+    let daily = $('.poster[data-date]');            // today's poster, until the first throw
+    let poster = daily || idea, sheet = poster.querySelector('.sheet'), card = daily ? sheet : $('.idea-card');
     const canvas = $('.balls'), pit = $('.pit'), stains = $('.stains'), hint = $('.throw-hint');
     const live = document.getElementById('live');
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches || !window.Matter;
@@ -151,7 +154,20 @@
     // ----- the prompt on the poster -----
     let now = { text: poster.dataset.prompt, parts: poster.dataset.parts, color: stage.dataset.color };
     const past = [];
+    function takeDownDaily() {
+      daily.remove(); daily = null;
+      const under = wall.querySelector('.under');
+      if (under) under.remove();                    // it's about the daily prompt
+      idea.hidden = false;
+      poster = idea; sheet = idea.querySelector('.sheet'); card = $('.idea-card');
+      history.pushState({ wdid: true }, '', '/random');       // Back brings today's prompt back
+      document.title = 'Random drawing idea | What Do I Draw?';
+      const nav = wall.querySelector('.top a[href="/random"]');
+      if (nav) nav.setAttribute('aria-current', 'page');
+      h1.focus({ preventScroll: true });
+    }
     function setPrompt(next, remember = true) {
+      if (daily) { takeDownDaily(); remember = false; }
       if (remember) { past.push(now); if (past.length > 50) past.shift(); }
       now = next;
       if (window.WDIDRefs) window.WDIDRefs.close(false);
@@ -161,7 +177,7 @@
       wall.style.setProperty('--shade', C.shadeFor(next.color));
       document.body.style.backgroundColor = C.wallColor(next.color);
       window.WDIDArt.fitType(poster);
-      $('.share').dataset.shareText = `Can you draw ${next.text}? ✏️ #WDID`;
+      idea.querySelector('.share').dataset.shareText = `Can you draw ${next.text}? ✏️ #WDID`;
       $('.last').hidden = !past.length;
       live.textContent = `New idea: ${next.text}`;
       restartTimer();
@@ -201,11 +217,11 @@
       });
       g.fillRect(0, 0, w, h);
 
-      let idea = null;
-      try { idea = await wanted; } catch (e) { say('Couldn’t get a new idea. Check your connection and throw another.', 4000); }
+      let next = null;
+      try { next = await wanted; } catch (e) { say('Couldn’t get a new idea. Check your connection and throw another.', 4000); }
       if (!alive()) return;
-      if (idea) {
-        setPrompt({ ...idea, color });
+      if (next) {
+        setPrompt({ ...next, color });
         stain(color, s, clamp((x + st.left - sr.left) / sr.width, 0, 1), clamp((y + st.top - sr.top) / sr.height, 0, 1));
         track('random_throw', { vibe: filters.vibe });
       }
@@ -409,13 +425,16 @@
       try { setPrompt({ ...await nextPrompt(), color: pick(PALETTE.filter(c => c !== now.color)) }); hint.classList.add('gone'); }
       catch (e) { say('Couldn’t get a new idea. Try again.'); }
     }
-    $('.throw-btn').addEventListener('click', () => {
+    if (calm && hint.matches('a')) hint.textContent = 'Get a random idea';
+    stage.querySelectorAll('.throw-btn').forEach(b => b.addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;       // the home page's is a link to /random
+      e.preventDefault();
       if (calm) return plainSwap();
       if (splatting || balls.some(b => b.thrown)) return;
       const t = target(), pile = balls.filter(b => b.body.position.y > t.b);
       const fresh = pile.filter(b => C.wallColor(b.color) !== C.wallColor(now.color));    // a colour change shows best
       throwItself(pick(fresh.length ? fresh : pile.length ? pile : balls));
-    });
+    }));
     $('.last').addEventListener('click', () => {
       if (splatting || !past.length) return;
       setPrompt(past.pop(), false);
