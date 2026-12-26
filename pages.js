@@ -253,6 +253,12 @@ function dayPage({ prompt, today, older, apiUrl }) {
           </section>
         </div>`;
 
+  const nextHref = prompt.next === today ? '/' : `/prompt/${prompt.next}`;
+  const days = [
+    prompt.previous && `<a href="/prompt/${prompt.previous}" rel="prev">← ${isToday ? 'Yesterday’s prompt' : escapeHtml(longDay(prompt.previous))}</a>`,
+    !isToday && prompt.next && `<a href="${nextHref}" rel="next">${prompt.next === today ? 'Today’s prompt' : escapeHtml(longDay(prompt.next))} →</a>`
+  ].filter(Boolean);
+
   // Today's poster has the ball pit under it: a throw swaps in the random idea poster
   const body = `
       <main id="content" class="day${isToday ? ' home' : ''}">
@@ -263,6 +269,7 @@ function dayPage({ prompt, today, older, apiUrl }) {
           <div class="pit"></div>
           <canvas class="balls" aria-hidden="true"></canvas>
         </div>` : poster}
+        ${days.length ? `<nav class="days" aria-label="Other days">${days.join('')}</nav>` : ''}
         <p class="under">New prompt every midnight (US Eastern). Same one for everyone. Draw it your way, then put it up here. Your art stays on your device.</p>
       </main>
 ${olderFlyers(older, prompt.date, isToday ? 'home' : 'prompt-page')}`;
