@@ -7,6 +7,7 @@
 const { titleCaseChicago } = require('./lib/titleCase');
 const colors = require('./lib/colors');
 const { setPoster } = require('./lib/poster');
+const { icon } = require('./lib/icons');
 
 const SITE_URL = (process.env.SITE_URL || 'https://whatdoidraw.com').replace(/\/$/, '');
 const DARK_WALL = '#2E2E2E';
@@ -315,18 +316,45 @@ function archivePage({ data, wallHex, apiUrl }) {
   });
 }
 
-const VIBES = ['Any', 'Happy', 'Quirky', 'Chill', 'Spooky', 'Adventure', 'Sci-Fi', 'Fantasy'];
+// ----- filter choices: big icon chips, laid out on the wall behind the idea poster -----
+// Phosphor icons (lib/icons.js). "None" is the icon struck through, "Only" is it filled in.
+const ICONS = {
+  vibe: { Any: icon('shuffle'), Happy: icon('sun'), Quirky: icon('smiley-wink'), Chill: icon('coffee'), Spooky: icon('ghost'), Adventure: icon('compass'), 'Sci-Fi': icon('rocket'), Fantasy: icon('magic-wand') },
+  critters: { Some: icon('paw-print'), None: icon('paw-print', { slash: true }), Only: icon('paw-print-fill') },
+  stuff: { Some: icon('package'), None: icon('package', { slash: true }), Only: icon('package-fill') },
+  place: { No: icon('map-pin', { slash: true }), Yes: icon('map-pin') }
+};
+const FILTER_GROUPS = [
+  ['vibe', 'Vibe', ['Any', 'Happy', 'Quirky', 'Chill', 'Spooky', 'Adventure', 'Sci-Fi', 'Fantasy'].map(v => [v, v])],
+  ['critters', 'Critters', [['Some', 'Some'], ['None', 'None'], ['Only', 'Only']]],
+  ['stuff', 'Stuff', [['Some', 'Some'], ['None', 'None'], ['Only', 'Only']]],
+  ['place', 'Place', [['No', 'No place'], ['Yes', 'Add a place']]]
+];
 
-function radioGroup(name, legend, options) {
-  return `<fieldset id="g-${name}"><legend>${legend}</legend><div class="opts">${options.map(([value, label], i) =>
-    `<label class="opt"><input type="radio" name="${name}" value="${value}"${i === 0 ? ' checked' : ''}><span>${label}</span></label>`).join('')}</div></fieldset>`;
+// One row per group: a marker label, then single-choice icon chips (real radio buttons, so arrow keys work)
+function chipRow([name, label, options]) {
+  return `<div class="f-row f-${name}" role="radiogroup" aria-labelledby="fl-${name}">
+                    <span class="f-label" id="fl-${name}">${label}</span>
+                    ${options.map(([value, text], i) => `<label class="chip"><input type="radio" name="${name}" value="${value}"${i === 0 ? ' checked' : ''}><span class="chip-face">${ICONS[name][value]}<span class="chip-text">${text}</span></span></label>`).join('')}
+                  </div>`;
 }
 
-// The random idea poster, with filters on its back. Without a prompt it waits, hidden, on the home
-// page until the first ball is thrown (throw.js).
+// The random idea poster. The filters are printed on the wall behind it: the poster peels up from the
+// bottom to show them (throw.js). Without a prompt it waits, hidden, on the home page until the first
+// ball is thrown.
 function ideaPoster(prompt) {
   const text = prompt ? titleCaseChicago(prompt.prompt) : '';
   return `<div class="poster idea" ${prompt ? `data-prompt="${escapeHtml(text)}" ${partsAttr(prompt)}` : 'hidden'}>
+            <form class="filters" id="filters" inert aria-label="Filters">
+              <div class="f-head">
+                <p class="f-sum" aria-live="polite">Any vibe · some critters · some stuff · no place</p>
+                <button type="reset" class="f-reset link">Reset</button>
+                <button type="submit" class="done">Done</button>
+              </div>
+              <div class="f-groups">
+                  ${FILTER_GROUPS.map(chipRow).join('')}
+              </div>
+            </form>
             <div class="idea-card">
               ${TAPE}
               <section class="sheet" aria-labelledby="idea-title">
@@ -336,22 +364,15 @@ function ideaPoster(prompt) {
                 <div class="meta">
                   <button type="button" class="big-btn throw-btn">Throw one for me</button>
                   ${REFS_BUTTON}
-                  <button type="button" class="link flip-btn" aria-controls="filters" aria-expanded="false">Filters</button>
                   <button type="button" class="link timer-btn" aria-label="Timer off. Press to set 30 seconds.">Timer</button>
                   <button type="button" class="link share" data-share-text="${escapeHtml(`Can you draw ${text}? ✏️ #WDID`)}" data-share-url="${SITE_URL}/random">Share</button>
                   <button type="button" class="link last" hidden>↩ Last one</button>
                 </div>
               </section>
-              <form class="back" id="filters" inert aria-label="Pick your filters">
-                <div class="back-head"><h2>Pick your filters</h2><button type="submit" class="done">Done, flip it back ↻</button></div>
-                <div class="groups">
-                  ${radioGroup('vibe', 'Vibe', VIBES.map(v => [v, v]))}
-                  ${radioGroup('critters', 'Critters', [['Some', 'Some'], ['None', 'None'], ['Only', 'Only critters']])}
-                  ${radioGroup('stuff', 'Stuff &amp; things', [['Some', 'Some'], ['None', 'None'], ['Only', 'Only stuff']])}
-                  ${radioGroup('place', 'Place', [['No', 'No place'], ['Yes', 'Add a place']])}
-                </div>
-              </form>
+              <span class="dog-ear" aria-hidden="true"></span>
             </div>
+            <button type="button" class="peel-tab" aria-controls="filters" aria-expanded="false">${icon('sliders-horizontal')}<span class="peel-label">Filters</span></button>
+            <button type="button" class="curl" aria-controls="filters" tabindex="-1" aria-label="Put the poster back down"><span aria-hidden="true">Put it back ↓</span></button>
           </div>`;
 }
 

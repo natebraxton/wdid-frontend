@@ -257,7 +257,7 @@
     if (w) { const poster = posterOf(w); return open(poster, hit(read(poster), indexOf(w))); }
     const button = e.target.closest('.refs-btn');
     if (button) { back = button; return sheet && sheet.classList.contains('is-open') ? close(true) : open(posterOf(button), 0); }
-    if (e.target.closest('.throw-btn, .flip-btn')) close(false);
+    if (e.target.closest('.throw-btn, .peel-tab')) close(false);
   });
   document.addEventListener('mouseover', e => {
     const w = wordAt(e);

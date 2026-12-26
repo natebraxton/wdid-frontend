@@ -113,19 +113,30 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 54px; ma
 .paper-btn.info { transform: rotate(1deg); }
 .pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 50px; flex-wrap: wrap; }
 
-/* ---------- filter choices ---------- */
-fieldset { border: 0; }
-legend { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: .1em; margin-bottom: 8px; }
-.opts { display: flex; flex-wrap: wrap; gap: 8px; }
-.opt { position: relative; }
-.opt input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.opt span {
-  display: inline-block; font-weight: 700; font-size: 15px; padding: 9px 12px; background: var(--paper); border: 2px solid var(--dark);
-  border-radius: 4px 9px 5px 10px / 9px 4px 10px 5px; cursor: pointer; position: relative;
+/* ---------- filter choices: icon chips on the wall behind the idea poster ---------- */
+.filters { --lab: 112px; --cols: 8; --cw: 112px; --ch: 82px; }
+.f-head { display: flex; align-items: center; gap: 14px 18px; flex-wrap: wrap; margin-bottom: 18px; }
+.f-sum { flex: 1 1 260px; color: #fff; font-weight: 800; font-size: 18px; line-height: 1.3; text-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.f-sum::first-letter { text-transform: uppercase; }
+.filters .f-reset { color: #fff; font-size: 16px; min-height: 44px; padding: 0 4px; }
+.done { font-family: var(--marker); font-size: 20px; background: var(--dark); color: #fff; border: 0; min-height: 44px; padding: 8px 20px; transform: rotate(1.5deg); cursor: pointer; box-shadow: 2px 3px 0 rgba(0,0,0,.2); }
+.f-groups { display: grid; gap: 12px; }
+.f-row { display: grid; grid-template-columns: var(--lab) repeat(var(--cols), minmax(0, var(--cw))); gap: 8px; align-items: center; }
+.f-label { font-family: var(--marker); font-size: 21px; color: #fff; transform: rotate(-2deg); text-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.chip { position: relative; display: block; }
+.chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+/* one border, one radius: the picked chip just fills with the day's dark shade */
+.chip-face {
+  --chip-bg: var(--paper);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: var(--ch); padding: 0 6px;
+  background: var(--chip-bg); color: var(--dark); border: 2.5px solid var(--dark); border-radius: 14px; cursor: pointer; text-align: center;
+  box-shadow: 0 3px 0 rgba(0,0,0,.22); transition: transform .12s ease, background-color .12s ease, color .12s ease;
 }
-.opt input:checked + span { background: var(--dark); color: var(--paper); }
-.opt input:checked + span::after { content: ''; position: absolute; inset: -7px -9px; border: 2.5px solid var(--coral); border-radius: 50% 45% 55% 48% / 55% 50% 45% 52%; transform: rotate(-3deg); pointer-events: none; }
-.opt input:focus-visible + span { outline: 4px solid var(--dark); outline-offset: 3px; }
+.chip-face svg { width: 32px; height: 32px; flex: none; }
+.chip-text { font-weight: 800; font-size: 17px; line-height: 1.05; white-space: nowrap; }
+.chip:hover .chip-face { transform: translateY(-2px); }
+.chip input:checked + .chip-face { --chip-bg: var(--shade); color: #fff; }
+.chip input:focus-visible + .chip-face { outline: 3px solid var(--yellow); outline-offset: 3px; }
 [inert] { pointer-events: none; }
 
 /* ---------- paper pages (AI policy, 404) ---------- */
@@ -200,17 +211,65 @@ main.random, main.home { display: block; max-width: none; padding: 0; }
 .calm.throw-stage::before { display: none; }
 .home .throw-stage { height: calc(100vh - 156px); height: calc(100svh - 156px); }   /* a peek of the older flyers' wall below */
 .throw-stage .poster { position: absolute; left: 32px; right: 32px; top: 34px; bottom: calc(var(--pit) + 14px); height: auto; min-height: 0; }
-.throw-stage .poster.idea { display: block; perspective: 1800px; }
-.throw-stage .poster[hidden] { display: none; }
-.idea-card { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .65s cubic-bezier(.45,.05,.3,1); }
-.flipped .idea-card { transform: rotateY(180deg); }
-.idea-card > * { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-/* Safari ignores backface-visibility here, so each side also switches off as the card passes edge-on */
-.idea-card > .back, .flipped .idea-card > .sheet { opacity: 0; }
-.flipped .idea-card > .back { opacity: 1; }
-.idea-card > * { transition: opacity 0s .27s; }
-.idea .sheet { position: absolute; inset: 0; }
+/* The idea poster peels up from the bottom (throw.js sets --p from 0 to 1) to show the filters on the wall */
+@property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
+.throw-stage .poster.idea { display: block; --p: 0; --keep: 74px; transition: --p .25s cubic-bezier(.3,.75,.25,1); }
+.poster.idea.dropping { transition-duration: .2s; transition-timing-function: cubic-bezier(.5,0,.75,.4); }
+.poster.idea.dragging { transition: none; }
+.idea-card { position: absolute; inset: 0; z-index: 1; }
+.idea .sheet { position: absolute; inset: 0; clip-path: inset(-24px -24px calc((100% - var(--keep)) * var(--p) - 24px * (1 - var(--p))) -24px); }
 .idea .type, .idea .poster-top { position: relative; z-index: 1; }
+/* the roll of paper at the fold, with a soft shadow on the wall */
+.curl {
+  --roll: calc(18px + 30px * var(--p));
+  position: absolute; z-index: 2; left: -4px; right: -4px; height: var(--roll); border: 0; padding: 0; cursor: pointer;
+  top: calc(var(--keep) + (100% - var(--keep)) * (1 - var(--p)) - var(--roll) * .62);
+  border-radius: calc(var(--roll) / 2);
+  background: linear-gradient(to bottom, #cfc9b8 0%, #fffef8 28%, var(--back) 58%, #cbc5b3 86%, #a9a392 100%);
+  box-shadow: 0 12px 18px -6px rgba(0,0,0,.4), inset 0 -2px 0 rgba(0,0,0,.08);
+  opacity: calc(var(--p) * 6); pointer-events: none; transform: rotate(-.5deg);
+  font-family: var(--marker); font-size: 15px; color: rgba(46,46,46,.6); display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.curl span { opacity: calc(var(--p) * 3 - 2); }
+.peeled .curl { pointer-events: auto; }
+/* the corner you can grab, and the tab under it (in front of the balls, so it's never buried) */
+.dog-ear { position: absolute; z-index: 2; right: 0; bottom: 0; width: 46px; height: 46px; cursor: grab; touch-action: none;
+  filter: drop-shadow(-2px -2px 3px rgba(0,0,0,.16)); opacity: calc(1 - var(--p) * 8); }
+.dog-ear::before { content: ''; position: absolute; inset: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  background: linear-gradient(135deg, #fffef9 48%, var(--paper) 58%, #e7e3d7 82%, #d6d1c2); }
+/* The tab moves as one piece: --pull slides the whole tab down (hover, press), and it rides the fold up as the
+   poster peels. Its yellow stem (::before) always reaches back up under the poster's edge, so it never looks
+   detached; the poster's shadow sits on the stem's top. */
+@property --pull { syntax: '<length>'; inherits: true; initial-value: 0px; }   /* inherited, so the stem (::before) gets it too */
+.peel-tab {
+  --pull: 0px;
+  position: absolute; z-index: 7; right: 28px;
+  top: calc(var(--keep) + (100% - var(--keep)) * (1 - var(--p)) + (18px + 30px * var(--p)) * .38 * min(1, var(--p) * 6));   /* under the fold, or under the roll once there is one */
+  display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 9px 18px 9px 14px;
+  background: var(--yellow); color: var(--dark); border: 0; border-radius: 0 0 12px 12px; cursor: grab; touch-action: none;
+  box-shadow: 3px 5px 0 rgba(0,0,0,.16);
+  font: 800 18px var(--sans); opacity: calc(1 - var(--p) * 4);
+  transform: translateY(var(--pull)); transition: --pull .16s cubic-bezier(.3,.7,.3,1.3);
+}
+.peel-tab::before {
+  content: ''; position: absolute; left: 0; right: 0; top: calc(-1 * var(--pull)); height: calc(var(--pull) + 12px);
+  background: var(--yellow); box-shadow: inset 0 10px 7px -7px rgba(0,0,0,.3); pointer-events: none;
+}
+.peel-tab > * { position: relative; }   /* icon and label sit on the stem; neither moves on its own */
+.peel-tab svg { width: 22px; height: 22px; }
+.splatting .peel-tab { visibility: hidden; }   /* the paint covers the wall; the tab comes back with the new poster */
+.peel-tab:hover, .peel-tab:focus-visible { --pull: 6px; }
+.peel-tab:active, .peel-tab.pressed { --pull: 11px; }   /* .pressed: touch holds don't always get :active */
+.peeled .idea-card, .peeled .peel-tab, .peeled .dog-ear { pointer-events: none; }   /* the rolled-up poster lets taps through to the filters; the roll itself is a button */
+.idea .meta { padding-right: 40px; }
+/* the filters may run down over the pit; the balls step out of the way while they're showing */
+.filters { position: absolute; left: 0; right: 0; top: 0; bottom: calc(14px - var(--pit)); z-index: 0; overflow: auto; overscroll-behavior: contain; padding: calc(var(--keep) + 30px) 30px 18px; visibility: hidden; }
+.throw-stage .balls, .throw-stage .throw-hint { transition: opacity .25s ease; }
+.filtering .balls { opacity: 0; }
+.filtering .throw-hint { opacity: 0; }
+.filtering .pit { pointer-events: none; }   /* so the lower filter rows take taps */
+.peeled .filters, .dragging .filters { visibility: visible; }
+.dropping .filters { visibility: visible; }
 .stains { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .idea .big-btn { padding: 10px 22px; min-height: 48px; }
 .timer-btn { font-variant-numeric: tabular-nums; }
@@ -225,19 +284,8 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
 .can-grab { cursor: grab; }
 .holding, .holding * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .wall > .paint { position: absolute; z-index: 5; left: 0; top: 0; width: 100%; pointer-events: none; }
-.back { position: absolute; inset: 0; overflow: auto; transform: rotateY(180deg); background: var(--back); box-shadow: 5px 9px 0 rgba(0,0,0,.16); padding: 28px 40px; background-image: repeating-linear-gradient(0deg, transparent 0 27px, rgba(46,46,46,.08) 27px 28px); }
-.back-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-.back h2 { font-weight: 800; font-variation-settings: 'opsz' 32; font-size: 38px; letter-spacing: -.02em; line-height: 1.05; }
-.done { font-family: var(--marker); font-size: 22px; background: var(--dark); color: #fff; border: 0; padding: 11px 20px; transform: rotate(1.5deg); cursor: pointer; }
-.groups { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 22px 32px; margin-top: 24px; }
 .signup-wrap { max-width: 780px; margin: 0 auto; padding: 70px 24px 80px; }
 .calm .balls, .calm .pit, .calm .throw-hint { display: none; }
-@media (min-width: 1100px) and (min-height: 760px) {
-  .back .groups { margin-top: 34px; gap: 28px 40px; }
-  .back .opts { gap: 12px; }
-  .back .opt span { font-size: 20px; padding: 12px 18px; }
-  .back legend { font-size: 16px; margin-bottom: 12px; }
-}
 .calm.throw-stage { --pit: 20px; }
 .home .calm.throw-stage { --pit: 64px; }
 .calm a.throw-hint { display: block; bottom: 14px; }
@@ -316,10 +364,6 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
 @media (max-width: 1100px) {
   main { grid-template-columns: 1fr; }
 }
-@media (max-width: 760px) {
-  .groups { grid-template-columns: 1fr 1fr; }
-  .groups fieldset:first-child { grid-column: 1 / -1; }
-}
 @media (max-width: 640px) {
   .top { padding: 16px 16px 0; gap: 12px; }
   .label { padding: 8px 10px; }
@@ -334,7 +378,6 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
   .stamp { width: 84px; height: 84px; right: 12px; top: 14px; }
   .sheet h1 { font-size: var(--size-m, 40px); max-width: calc(100% - 70px); margin-top: 22px; }
   .wall-heading.big { font-size: 40px; }
-  .opt span { font-size: 14px; padding: 8px 10px; }
   .paper-page { padding-top: 40px; }
   .prose { padding: 34px 22px 28px; }
   .prose h1 { font-size: 38px; }
@@ -394,8 +437,8 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
 }
 
 @media (max-width: 860px) {
-  .groups { grid-template-columns: 1fr 1fr; gap: 14px 18px; margin-top: 14px; }
-  .groups fieldset:first-child { grid-column: 1 / -1; }
+  .filters { --lab: 92px; --cw: 92px; --ch: 76px; padding-left: 20px; padding-right: 20px; }
+  .chip-text { font-size: 16px; }
 }
 @media (max-width: 640px) {
   .throw-stage { --pit: clamp(150px, 25vh, 210px); height: calc(100vh - 62px); height: calc(100svh - 62px); min-height: 540px; }
@@ -407,11 +450,23 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
   .idea .meta .link { padding: 6px 0; }
   .timer-btn.on { padding: 4px 8px !important; }
   .throw-hint { font-size: 20px; }
-  .back { padding: 18px 16px; }
-  .back h2 { font-size: 26px; }
-  .done { font-size: 17px; padding: 9px 13px; }
-  .groups legend { margin-bottom: 5px; }
-  .opts { gap: 6px; }
+  .throw-stage .poster.idea { --keep: 58px; }
+  .filters { --ch: 68px; padding: calc(var(--keep) + 24px) 4px 10px; }
+  .f-head { gap: 6px 12px; margin-bottom: 12px; }
+  .f-sum { font-size: 15px; flex-basis: 100%; order: -1; }
+  .f-head .f-reset { margin-left: auto; }
+  .f-groups { gap: 10px; }
+  .f-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .f-critters, .f-stuff { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .f-place { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .f-label { grid-column: 1 / -1; font-size: 18px; line-height: 1; margin-bottom: -2px; }
+  .chip-face { gap: 4px; padding: 0; border-radius: 12px; }
+  .chip-face svg { width: 28px; height: 28px; }
+  .chip-text { font-size: 15.5px; letter-spacing: -.015em; }
+  .done { font-size: 17px; padding: 6px 16px; }
+  .peel-tab { right: 16px; font-size: 17px; min-height: 46px; padding: 8px 15px 8px 12px; }
+  .idea .meta { padding-right: 30px; }
+  .random .throw-hint { padding-right: 116px; font-size: 17px; }
   .signup-wrap { padding: 50px 16px 60px; }
 }
 @media (max-width: 380px) {
