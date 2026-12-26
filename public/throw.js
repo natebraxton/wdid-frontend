@@ -503,6 +503,7 @@
       e.preventDefault(); e.stopPropagation();
       const el = e.currentTarget, y0 = e.clientY, span = Math.max(120, idea.clientHeight - 74);
       el.setPointerCapture(e.pointerId);
+      el.classList.add('pressed');
       let moved = false;
       const move = ev => {
         if (Math.abs(ev.clientY - y0) > 6) moved = true;
@@ -513,6 +514,7 @@
       };
       const up = ev => {
         el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+        el.classList.remove('pressed');
         if (!moved) { if (ev.type === 'pointerup') peelTo(true); return; }
         if (peel.p > .25 && ev.type === 'pointerup') peelTo(true); else peelTo(false, { focus: false });
       };
