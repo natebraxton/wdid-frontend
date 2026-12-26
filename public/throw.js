@@ -108,7 +108,7 @@
     if (!stage || stage.dataset.ready) return;
     stage.dataset.ready = '1';
     const $ = s => stage.querySelector(s);
-    const idea = $('.idea'), back = $('.back'), h1 = idea.querySelector('h1');
+    const idea = $('.idea'), form = $('.filters'), h1 = idea.querySelector('h1');
     let daily = $('.poster[data-date]');            // today's poster, until the first throw
     let poster = daily || idea, sheet = poster.querySelector('.sheet'), card = daily ? sheet : $('.idea-card');
     const canvas = $('.balls'), pit = $('.pit'), stains = $('.stains'), hint = $('.throw-hint');
@@ -185,7 +185,7 @@
     // The paint covers everything on the wall down to the floor, header too. Only the balls are in front.
     let splatting = false;
     async function splat(color, x, y) {
-      splatting = true;
+      splatting = true; stage.classList.add('splatting');
       hint.classList.add('gone');
       const wanted = nextPrompt();
       wanted.catch(() => {});
@@ -245,7 +245,7 @@
         g.globalCompositeOperation = 'source-over';
       });
       paint.remove();
-      splatting = false;
+      splatting = false; stage.classList.remove('splatting');
     }
 
     // Every throw leaves a faint stain under the type
@@ -368,7 +368,7 @@
     }
     function hands() {
       stage.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || held || stage.classList.contains('flipped') || e.target.closest('button, a, input, label')) return;
+        if (e.button !== 0 || held || peel.open || e.target.closest('button, a, input, label, .dog-ear')) return;
         const p = point(e), b = ballAt(p, e.pointerType === 'touch' ? 12 : 5);
         if (!b) {
           if (e.target !== pit) return;
@@ -430,7 +430,7 @@
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;       // the home page's is a link to /random
       e.preventDefault();
       if (calm) return plainSwap();
-      if (splatting || balls.some(b => b.thrown)) return;
+      if (splatting || peel.open || balls.some(b => b.thrown)) return;
       const t = target(), pile = balls.filter(b => b.body.position.y > t.b);
       const fresh = pile.filter(b => C.wallColor(b.color) !== C.wallColor(now.color));    // a colour change shows best
       throwItself(pick(fresh.length ? fresh : pile.length ? pile : balls));
@@ -441,30 +441,91 @@
       h1.focus({ preventScroll: true });
     });
 
-    // Filters are on the back of the poster
-    const flipBtn = $('.flip-btn');
-    function flip(on) {
-      stage.classList.toggle('flipped', on);
-      sheet.inert = on; back.inert = !on;
-      flipBtn.setAttribute('aria-expanded', String(on));
-      if (on) back.querySelector('input:checked').focus({ preventScroll: true });
-      else {
-        const fd = new FormData(back);
-        let changed = false, count = 0;
-        for (const k of Object.keys(filters)) {
-          const v = fd.get(k) || filters[k];
-          if (v !== filters[k]) changed = true;
-          filters[k] = v;
-          if (v !== back.querySelector(`input[name="${k}"]`).value) count++;
-        }
-        flipBtn.textContent = count ? `Filters (${count})` : 'Filters';
-        if (changed) { batch++; ready = []; stock(); say(calm ? 'Filters set.' : 'Filters set. Throw one!'); }
-        flipBtn.focus({ preventScroll: true });
+    // ============================================
+    // FILTERS: the poster peels up from the bottom and they're on the wall behind it
+    // ============================================
+
+    // A change applies at once: the count on the tab, the summary, and the next prompts fetched
+    const tab = $('.peel-tab'), sum = $('.f-sum'), curl = $('.curl');
+    const WORDS = {
+      vibe: v => v === 'Any' ? 'any vibe' : v,
+      critters: v => ({ Some: 'some critters', None: 'no critters', Only: 'only critters' })[v],
+      stuff: v => ({ Some: 'some stuff', None: 'no stuff', Only: 'only stuff' })[v],
+      place: v => v === 'Yes' ? 'with a place' : 'no place'
+    };
+    let changedSinceOpen = false;
+    function applyFilters() {
+      const fd = new FormData(form);
+      let changed = false, count = 0;
+      for (const k of Object.keys(filters)) {
+        const v = fd.get(k) || filters[k];
+        if (v !== filters[k]) changed = true;
+        filters[k] = v;
+        if (v !== form.querySelector(`input[name="${k}"]`).value) count++;
+      }
+      sum.textContent = Object.keys(filters).map(k => WORDS[k](filters[k])).join(' · ');
+      tab.querySelector('.peel-label').textContent = count ? `Filters (${count})` : 'Filters';
+      tab.classList.toggle('on', !!count);
+      tab.setAttribute('aria-label', count ? `Filters, ${count} on: ${sum.textContent}` : 'Filters');
+      if (changed) { batch++; ready = []; stock(); changedSinceOpen = true; track('random_filters', { ...filters }); }
+    }
+    form.addEventListener('change', applyFilters);
+    form.addEventListener('reset', () => setTimeout(applyFilters));
+
+    // --p runs from 0 (down) to 1 (peeled up). CSS draws the clip, the roll and the shadow from it.
+    const peel = { open: false, p: 0 };
+    const setP = p => { peel.p = clamp(p, 0, 1); idea.style.setProperty('--p', peel.p.toFixed(3)); };
+    function peelTo(on, { focus = true } = {}) {
+      if (on && (splatting || peel.open)) return;
+      if (!on && !peel.open && !idea.classList.contains('dragging')) return;
+      idea.classList.remove('dragging');
+      idea.classList.toggle('dropping', !on);
+      peel.open = on;
+      idea.classList.toggle('peeled', on);
+      stage.classList.toggle('filtering', on);
+      sheet.inert = on; form.inert = !on;
+      tab.setAttribute('aria-expanded', String(on));
+      curl.tabIndex = on ? 0 : -1;
+      if (on) {
+        changedSinceOpen = false;
+        if (window.WDIDRefs) window.WDIDRefs.close(false);
+        setP(1);
+        if (focus) form.querySelector('input:checked').focus({ preventScroll: true });
+      } else {
+        setP(0);
+        setTimeout(() => idea.classList.remove('dropping'), 260);
+        if (focus) tab.focus({ preventScroll: true });
+        if (changedSinceOpen) { changedSinceOpen = false; plainSwap(); }   // the poster comes back down with an idea that fits
       }
     }
-    flipBtn.addEventListener('click', () => { if (!splatting) flip(true); });
-    back.addEventListener('submit', e => { e.preventDefault(); flip(false); });
-    back.addEventListener('keydown', e => { if (e.key === 'Escape') flip(false); });
+    // Tap the tab (or the corner) to peel; or grab it and drag up
+    function grabCorner(e) {
+      if (e.button !== 0 || peel.open || splatting) return;
+      e.preventDefault(); e.stopPropagation();
+      const el = e.currentTarget, y0 = e.clientY, span = Math.max(120, idea.clientHeight - 74);
+      el.setPointerCapture(e.pointerId);
+      let moved = false;
+      const move = ev => {
+        if (Math.abs(ev.clientY - y0) > 6) moved = true;
+        if (!moved) return;
+        idea.classList.add('dragging'); idea.classList.remove('dropping');
+        stage.classList.add('filtering');
+        setP((y0 - ev.clientY) / span);
+      };
+      const up = ev => {
+        el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+        if (!moved) { if (ev.type === 'pointerup') peelTo(true); return; }
+        if (peel.p > .25 && ev.type === 'pointerup') peelTo(true); else peelTo(false, { focus: false });
+      };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    }
+    tab.addEventListener('pointerdown', grabCorner);
+    $('.dog-ear').addEventListener('pointerdown', grabCorner);
+    tab.addEventListener('click', e => { if (e.detail === 0) peelTo(true); });   // keyboard (pointer clicks are handled above)
+    curl.addEventListener('click', () => peelTo(false));
+    form.addEventListener('submit', e => { e.preventDefault(); peelTo(false); });
+    idea.addEventListener('keydown', e => { if (e.key === 'Escape' && peel.open) { e.preventDefault(); peelTo(false); } });
+    applyFilters();
 
     // Timer: off, then each length in turn. A new idea starts it again.
     const LENGTHS = [0, 30, 60, 120, 300, 600], timer = $('.timer-btn');
@@ -506,7 +567,7 @@
       pour(full() - balls.length, 400); wake();
     });
     ro.observe(stage);
-    window.__throw = { get balls() { return balls; }, get splatting() { return splatting; }, target, get R() { return R; } };   // for tests
+    window.__throw = { get balls() { return balls; }, get splatting() { return splatting; }, target, get R() { return R; }, peel, filters };   // for tests
   }
 
   window.WDIDThrow = { init };
