@@ -7,6 +7,7 @@
 const { titleCaseChicago } = require('./lib/titleCase');
 const colors = require('./lib/colors');
 const { setPoster } = require('./lib/poster');
+const { icon } = require('./lib/icons');
 
 const SITE_URL = (process.env.SITE_URL || 'https://whatdoidraw.com').replace(/\/$/, '');
 const DARK_WALL = '#2E2E2E';
@@ -316,27 +317,12 @@ function archivePage({ data, wallHex, apiUrl }) {
 }
 
 // ----- filter choices: big icon chips, laid out on the wall behind the idea poster -----
-// Icons are thick sketchy outlines in currentColor (white when picked). 32x32 boxes.
-const svg = body => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-const PAW = '<ellipse cx="16" cy="21.6" rx="6.2" ry="5.2"/><ellipse cx="7.6" cy="14.2" rx="2.4" ry="3.1"/><ellipse cx="12.6" cy="8.9" rx="2.4" ry="3.2"/><ellipse cx="19.5" cy="8.9" rx="2.4" ry="3.2"/><ellipse cx="24.4" cy="14.3" rx="2.4" ry="3.1"/>';
-const CUP = '<path d="M6.2 11.4 H22.4 C22.6 17.6 20.2 22.4 14.3 22.6 C8.6 22.4 6 17.7 6.2 11.4 Z"/><path d="M22.2 13.4 C26.4 12.8 27.4 17.8 21.2 18.6"/><path d="M4.2 26.4 C10 27.8 18.4 27.8 24.6 26.2"/><path d="M11.6 7.8 C10.6 6.4 12.4 5.2 11.4 3.6 M16.4 7.8 C15.4 6.4 17.2 5.2 16.2 3.6"/>';
-const PIN = '<path d="M16 28.2 C11.4 21.8 7.6 17.4 7.8 12.4 C8 7.6 11.6 4.2 16 4.2 C20.6 4.2 24.2 7.6 24.2 12.4 C24.2 17.4 20.6 21.8 16 28.2 Z"/><circle cx="16" cy="12.3" r="3.3"/>';
-const NOPE = '<path d="M4.6 27.4 L27.4 4.6" stroke-width="3"/>';
-const ONLY = '<circle cx="25.2" cy="25.4" r="5.6" fill="currentColor" stroke="none"/><path d="M22.6 25.4 l1.9 2 l3.4-3.8" stroke="var(--chip-bg, #FBFBF7)" stroke-width="2.2"/>';
+// Phosphor icons (lib/icons.js). "None" is the icon struck through, "Only" is it filled in.
 const ICONS = {
-  vibe: {
-    Any: svg('<path d="M4 9.4 H9.6 C14.8 9.4 16.6 22.6 22.2 22.6 H27.4"/><path d="M4 22.6 H9.6 C12.4 22.6 13.8 19.6 15 16.6 M17.4 12.6 C18.6 10.6 20 9.4 22.2 9.4 H27.4"/><path d="M24.4 6.2 L27.6 9.4 L24.4 12.6 M24.4 19.4 L27.6 22.6 L24.4 25.8"/>'),
-    Happy: svg('<circle cx="16" cy="16" r="5.6"/><path d="M16 3.6 v3.6 M16 24.8 v3.6 M3.6 16 h3.6 M24.8 16 h3.6 M7.2 7.2 l2.5 2.5 M22.3 22.3 l2.5 2.5 M24.8 7.2 l-2.5 2.5 M9.7 22.3 l-2.5 2.5"/>'),
-    Quirky: svg('<circle cx="12.4" cy="15.4" r="8.4"/><circle cx="14.8" cy="18.2" r="3.4" fill="currentColor"/><circle cx="25" cy="11.6" r="4.4"/><circle cx="24.4" cy="10.4" r="1.6" fill="currentColor"/>'),
-    Chill: svg('<path d="M6.4 12.4 H21.6 V22.4 C21.6 25.4 19.6 27.4 16.6 27.4 H11.4 C8.4 27.4 6.4 25.4 6.4 22.4 Z"/><path d="M21.6 15 H23.8 C27 15 27 21.4 23.8 21.4 H21.6"/><path d="M11 8.6 C10 7 12 5.8 11 4.2 M16.6 8.6 C15.6 7 17.6 5.8 16.6 4.2"/>'),
-    Spooky: svg('<path d="M6.6 27.6 V14.6 C6.6 8.6 10.6 4.4 16 4.4 C21.4 4.4 25.4 8.6 25.4 14.6 V27.6 L22.2 25 L19.2 27.8 L16 25 L12.8 27.8 L9.8 25 Z"/><circle cx="12.4" cy="14.6" r="1.7" fill="currentColor"/><circle cx="19.6" cy="14.6" r="1.7" fill="currentColor"/><path d="M14 20 C15.2 19 16.8 19 18 20"/>'),
-    Adventure: svg('<circle cx="16" cy="16" r="11.8"/><path d="M20.8 11.2 L17.6 17.6 L11.2 20.8 L14.4 14.4 Z" fill="currentColor"/><path d="M16 4.2 v2.4 M16 25.4 v2.4 M4.2 16 h2.4 M25.4 16 h2.4"/>'),
-    'Sci-Fi': svg('<path d="M16 3.6 C21 7.4 22.4 13.6 20.6 21.2 H11.4 C9.6 13.6 11 7.4 16 3.6 Z"/><circle cx="16" cy="12.4" r="2.4"/><path d="M11.4 16.6 L7 21.4 L7.6 25 L11.6 22.4 M20.6 16.6 L25 21.4 L24.4 25 L20.4 22.4"/><path d="M13.6 24.4 C13.4 26.4 14.6 27.6 16 28.6 C17.4 27.6 18.6 26.4 18.4 24.4"/>'),
-    Fantasy: svg('<path d="M5 27 L18.8 13.2"/><path d="M22.4 3.8 L23.9 7.4 L27.8 7.6 L24.8 10.1 L25.9 13.9 L22.6 11.8 L19.3 14 L20.3 10.2 L17.3 7.7 L21.2 7.4 Z"/><path d="M10.6 8.2 v3 M9.1 9.7 h3 M26.2 19.4 v3 M24.7 20.9 h3"/>')
-  },
-  critters: { Some: svg(PAW), None: svg(PAW + NOPE), Only: svg(PAW + ONLY) },
-  stuff: { Some: svg(CUP), None: svg(CUP + NOPE), Only: svg(CUP + ONLY) },
-  place: { No: svg(PIN + NOPE), Yes: svg(PIN) }
+  vibe: { Any: icon('shuffle'), Happy: icon('sun'), Quirky: icon('smiley-wink'), Chill: icon('coffee'), Spooky: icon('ghost'), Adventure: icon('compass'), 'Sci-Fi': icon('rocket'), Fantasy: icon('magic-wand') },
+  critters: { Some: icon('paw-print'), None: icon('paw-print', { slash: true }), Only: icon('paw-print-fill') },
+  stuff: { Some: icon('package'), None: icon('package', { slash: true }), Only: icon('package-fill') },
+  place: { No: icon('map-pin', { slash: true }), Yes: icon('map-pin') }
 };
 const FILTER_GROUPS = [
   ['vibe', 'Vibe', ['Any', 'Happy', 'Quirky', 'Chill', 'Spooky', 'Adventure', 'Sci-Fi', 'Fantasy'].map(v => [v, v])],
@@ -385,7 +371,7 @@ function ideaPoster(prompt) {
               </section>
               <span class="dog-ear" aria-hidden="true"></span>
             </div>
-            <button type="button" class="peel-tab" aria-controls="filters" aria-expanded="false">${svg('<path d="M4 8.3 H28 M4 16.2 H28.3 M3.8 24 H28"/><circle cx="11" cy="8.3" r="3" fill="var(--paper)"/><circle cx="21.5" cy="16.2" r="3" fill="var(--paper)"/><circle cx="13.5" cy="24" r="3" fill="var(--paper)"/>')}<span class="peel-label">Filters</span></button>
+            <button type="button" class="peel-tab" aria-controls="filters" aria-expanded="false">${icon('sliders-horizontal')}<span class="peel-label">Filters</span></button>
             <button type="button" class="curl" aria-controls="filters" tabindex="-1" aria-label="Put the poster back down"><span aria-hidden="true">Put it back ↓</span></button>
           </div>`;
 }

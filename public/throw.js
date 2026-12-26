@@ -465,7 +465,6 @@
       }
       sum.textContent = Object.keys(filters).map(k => WORDS[k](filters[k])).join(' · ');
       tab.querySelector('.peel-label').textContent = count ? `Filters (${count})` : 'Filters';
-      tab.classList.toggle('on', !!count);
       tab.setAttribute('aria-label', count ? `Filters, ${count} on: ${sum.textContent}` : 'Filters');
       if (changed) { batch++; ready = []; stock(); changedSinceOpen = true; track('random_filters', { ...filters }); }
     }
