@@ -216,7 +216,7 @@
   function mark(part, cls = 'looking') {
     document.querySelectorAll('.w.' + cls).forEach(w => w.classList.remove(cls));
     if (!part || !now && cls === 'looking') return;
-    document.querySelectorAll('.wall:not(.incoming) h1 .w').forEach((w, i) => { if (i >= part.from && i <= part.to) w.classList.add(cls); });
+    document.querySelectorAll('.wall h1 .w').forEach((w, i) => { if (i >= part.from && i <= part.to) w.classList.add(cls); });
   }
 
   const posterOf = node => node.closest('.poster[data-prompt]');
@@ -257,7 +257,7 @@
     if (w) { const poster = posterOf(w); return open(poster, hit(read(poster), indexOf(w))); }
     const button = e.target.closest('.refs-btn');
     if (button) { back = button; return sheet && sheet.classList.contains('is-open') ? close(true) : open(posterOf(button), 0); }
-    if (e.target.closest('.tab, .throw-btn, .flip-btn')) close(false);
+    if (e.target.closest('.throw-btn, .flip-btn')) close(false);
   });
   document.addEventListener('mouseover', e => {
     const w = wordAt(e);
