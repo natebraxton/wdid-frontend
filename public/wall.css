@@ -60,8 +60,11 @@ button { font: inherit; color: inherit; }
 
 /* ---------- header ---------- */
 .top { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; padding: 24px 44px 0; }
-.label { display: block; background: var(--paper); padding: 6px 10px; transform: rotate(-1.5deg); box-shadow: 2px 3px 0 rgba(0,0,0,.15); }
-.label img { display: block; height: 54px; width: auto; }
+/* --w is the width of the logo you can see. The file has a white tile around the pencil and empty space at the
+   edges, which made the padding look uneven on the white label, so the image is trimmed to the pencil and type. */
+.label { --w: 270px; flex: none; display: block; overflow: hidden; background: var(--paper); padding: 12px; transform: rotate(-1.5deg); box-shadow: 2px 3px 0 rgba(0,0,0,.15); }
+.label img { display: block; width: calc(var(--w) * 1.0744); height: auto; max-width: none; mix-blend-mode: multiply;
+  margin: calc(var(--w) * -.0549) calc(var(--w) * -.0098) calc(var(--w) * -.0659) calc(var(--w) * -.0646); }
 .top nav { display: flex; gap: 26px; flex-wrap: wrap; }
 .top nav a { font-family: var(--marker); font-size: 20px; color: #fff; text-decoration: none; text-shadow: 0 1px 0 rgba(0,0,0,.25); }
 .top nav a:hover, .top nav a[aria-current="page"] {
@@ -132,6 +135,31 @@ button.paper-btn { border: 0; cursor: pointer; }
 .cal :focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
 .cal-close { display: block; margin: 6px auto 0; min-height: 44px; padding: 0 16px; background: none; border: 0; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
+/* ---------- the drawing timer (throw.js) ---------- */
+dialog.timer-pick { position: fixed; width: min(360px, calc(100vw - 24px)); }
+.timer-pick .cal-head { justify-content: center; margin-bottom: 18px; }
+.tp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.tp-grid button { min-height: 62px; border: 0; background: var(--shade); color: #fff; font-weight: 800; font-size: 22px; cursor: pointer; transition: transform .12s ease; }
+.tp-grid button:hover { transform: rotate(-1.5deg) scale(1.03); }
+.tp-grid button.was { outline: 4px solid var(--yellow); outline-offset: -4px; }
+/* The cover: the prompt's colour is paint in a tank of its dark shade, and --left (1 to 0) is how full it is */
+dialog.cover { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; padding: 0; overflow: hidden; background: var(--shade); color: #fff; }
+.cover::backdrop { background: none; }
+.cover[open] { animation: cover-down .55s cubic-bezier(.3,.8,.3,1); }
+@keyframes cover-down { from { transform: translateY(-100%); } }
+.cover::before { content: ''; position: absolute; left: 0; top: 0; width: 200%; height: calc(100% + 24px); background: var(--c); transform: translateY(calc((1 - var(--left, 1)) * 100%)); transition: transform .25s linear;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath d='M0 12 C 33 -4, 67 -4, 100 12 S 167 28, 200 12 V 24 H 0 Z'/%3E%3C/svg%3E") 0 0 / 400px 24px repeat-x, linear-gradient(#000 0 0) 0 23px / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath d='M0 12 C 33 -4, 67 -4, 100 12 S 167 28, 200 12 V 24 H 0 Z'/%3E%3C/svg%3E") 0 0 / 400px 24px repeat-x, linear-gradient(#000 0 0) 0 23px / 100% 100% no-repeat; }
+.cover-in { position: relative; min-height: 100%; height: 100%; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 24px 20px max(28px, env(safe-area-inset-bottom)); text-align: center; }
+.cover-clock { margin: auto 0; font-weight: 800; font-variation-settings: 'opsz' 32; font-size: clamp(110px, 34vw, 300px); line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.is-done .cover-clock { font-size: clamp(64px, 19vw, 200px); animation: press .5s cubic-bezier(.2,.9,.25,1.15); }
+.cover-prompt { max-width: 900px; margin-bottom: auto; font-weight: 800; font-variation-settings: 'opsz' 32; font-size: clamp(30px, 5.2vw, 60px); line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; }
+.cover-btns { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; }
+.cover .big-btn { min-height: 54px; padding: 10px 24px; }
+.cover .cover-see { background: var(--paper); color: var(--dark); }
+.cover .link { color: #fff; min-height: 44px; padding: 0 8px; }
+.cover [hidden] { display: none; }
+
 /* ---------- filter choices: icon chips on the wall behind the idea poster ---------- */
 .filters { --lab: 112px; --cols: 8; --cw: 112px; --ch: 82px; }
 .f-head { display: flex; align-items: center; gap: 14px 18px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -172,7 +200,7 @@ button.paper-btn { border: 0; cursor: pointer; }
 
 /* ---------- footer ---------- */
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 18px 30px; flex-wrap: wrap; background: var(--dark); color: #fff; padding: 26px 44px; }
-.foot-logo img { display: block; height: 34px; width: auto; }
+.foot-logo img { display: block; width: 320px; height: auto; }
 .foot nav { display: flex; gap: 22px; flex-wrap: wrap; }
 .foot nav a { color: #fff; font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }
 .foot nav a:hover { text-decoration: underline; }
@@ -252,7 +280,7 @@ main.random, main.home { display: block; max-width: none; padding: 0; }
 }
 .curl span { opacity: calc(var(--p) * 3 - 2); }
 .peeled .curl { pointer-events: auto; }
-/* the corner you can grab, and the tab under it (in front of the balls, so it's never buried) */
+/* the corner you can grab, and the tab under it */
 .dog-ear { position: absolute; z-index: 2; right: 0; bottom: 0; width: 46px; height: 46px; cursor: grab; touch-action: none;
   filter: drop-shadow(-2px -2px 3px rgba(0,0,0,.16)); opacity: calc(1 - var(--p) * 8); }
 .dog-ear::before { content: ''; position: absolute; inset: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%);
@@ -263,7 +291,7 @@ main.random, main.home { display: block; max-width: none; padding: 0; }
 @property --pull { syntax: '<length>'; inherits: true; initial-value: 0px; }   /* inherited, so the stem (::before) gets it too */
 .peel-tab {
   --pull: 0px;
-  position: absolute; z-index: 7; right: 28px;
+  position: absolute; z-index: 4; right: 28px;   /* under the balls (6), like the poster; taps go through them */
   top: calc(var(--keep) + (100% - var(--keep)) * (1 - var(--p)) + (18px + 30px * var(--p)) * .38 * min(1, var(--p) * 6));   /* under the fold, or under the roll once there is one */
   display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 9px 18px 9px 14px;
   background: var(--yellow); color: var(--dark); border: 0; border-radius: 0 0 12px 12px; cursor: grab; touch-action: none;
@@ -297,8 +325,8 @@ main.random, main.home { display: block; max-width: none; padding: 0; }
 .idea .last { margin-left: auto; }
 .throw-hint { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(var(--pit) - 32px); text-align: center; font-family: var(--marker); font-size: 26px; color: #fff; pointer-events: none; transition: opacity .4s; transform: rotate(-1.5deg); }
 .throw-hint.gone { opacity: 0; visibility: hidden; }
-/* iPhones ask before sharing motion, and only after a tap: this takes the hint's place after the first throw */
-.tilt-btn { position: absolute; z-index: 7; left: 28px; top: calc(100% - var(--pit) - 4px); display: none; min-height: 44px; border: 0; padding: 6px 14px; font-family: var(--marker); font-size: 17px; background: var(--paper); color: var(--dark); box-shadow: 2px 4px 0 rgba(0,0,0,.18); transform: rotate(-1.5deg); cursor: pointer; }
+/* iPhones ask before sharing motion, on the first throw. This is the backup if Safari doesn't count that as a tap */
+.tilt-btn { position: absolute; z-index: 4; left: 28px; top: calc(100% - var(--pit) - 4px); display: none; min-height: 44px; border: 0; padding: 6px 14px; font-family: var(--marker); font-size: 17px; background: var(--paper); color: var(--dark); box-shadow: 2px 4px 0 rgba(0,0,0,.18); transform: rotate(-1.5deg); cursor: pointer; }
 .throw-hint.gone ~ .tilt-btn { display: block; }
 .splatting .tilt-btn, .filtering .tilt-btn { visibility: hidden; }
 a.throw-hint { width: max-content; margin: 0 auto; pointer-events: auto; text-decoration: none; }
@@ -390,11 +418,9 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
 }
 @media (max-width: 640px) {
   .top { padding: 16px 16px 0; gap: 12px; }
-  .label { padding: 4px 6px; }
-  .label img { height: 32px; }
   .top { flex-wrap: nowrap; }
-  .top nav { gap: 14px; flex-wrap: nowrap; }
-  .top nav a { font-size: 15px; white-space: nowrap; }
+  .top nav { flex-direction: column; align-items: flex-end; gap: 0; }   /* stacked, to leave the logo room */
+  .top nav a { font-size: 16px; line-height: 27px; white-space: nowrap; }
   .top nav a[href="/ai-policy"] { display: none; }
   main { padding: 40px 14px 50px; gap: 48px; }
   .sheet { padding: 30px 20px 22px; }
@@ -405,7 +431,8 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
   .paper-page { padding-top: 40px; }
   .prose { padding: 34px 22px 28px; }
   .prose h1 { font-size: 38px; }
-  .foot { padding: 24px 16px; }
+  .foot { padding: 30px 16px 24px; }
+  .foot-logo, .foot-logo img { width: 100%; }
 }
 
 @media (max-width: 1100px) {
@@ -419,7 +446,7 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
 }
 @media (max-width: 640px) {
   .day { padding: 26px 12px 0; }
-  .poster { height: calc(100vh - 140px); height: calc(100svh - 140px); min-height: 520px; }
+  .poster { height: calc(100vh - 154px); height: calc(100svh - 154px); min-height: 520px; }
   .poster .sheet { padding: 22px 16px 14px; }
   .poster-top { height: 62px; }
   .poster .kicker { font-size: 19px; white-space: nowrap; }
@@ -463,12 +490,14 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
 }
 
 @media (max-width: 860px) {
+  .label { --w: 200px; }
   .filters { --lab: 92px; --cw: 92px; --ch: 76px; padding-left: 20px; padding-right: 20px; }
   .chip-text { font-size: 16px; }
 }
 @media (max-width: 640px) {
-  .throw-stage { --pit: clamp(150px, 25vh, 210px); height: calc(100vh - 62px); height: calc(100svh - 62px); min-height: 540px; }
-  .home .throw-stage { height: calc(100vh - 116px); height: calc(100svh - 116px); }
+  .label { --w: min(210px, 50vw); padding: 9px; }
+  .throw-stage { --pit: clamp(150px, 25vh, 210px); height: calc(100vh - 76px); height: calc(100svh - 76px); min-height: 540px; }
+  .home .throw-stage { height: calc(100vh - 130px); height: calc(100svh - 130px); }
   .throw-stage .poster { left: 12px; right: 12px; top: 28px; }
   .idea .poster-top { height: 46px; }
   .idea .meta { gap: 4px 14px; flex-wrap: wrap; }
