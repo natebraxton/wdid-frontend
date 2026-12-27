@@ -4,6 +4,7 @@
 //   drag and let go   throw it (real physics, Matter.js)
 //   tap a ball        it throws itself; "Throw one for me" does the same from the keyboard
 //   tap empty floor   the balls nearby jump
+//   tilt or shake     on phones the balls roll and the paint in them stays level
 //
 // On the home page the first throw takes today's poster down and puts the random idea poster up.
 // Loaded by wall.js only where there is a pit. With reduced motion there are no balls or paint: the
@@ -286,6 +287,60 @@
       M.Composite.add(engine.world, body); balls.push(ball);
       return ball;
     }
+    // ----- tilt: phones report how they're held. The balls roll that way and their paint stays level -----
+    const tilt = { x: 0, y: 1, level: 0, wokeAt: 0, on: false };
+    function toScreen(right, down) {                // the phone's own right and down, as the page is turned now
+      const a = (window.orientation ?? (screen.orientation && screen.orientation.angle) ?? 0) * Math.PI / 180;
+      return { x: right * Math.cos(a) + down * Math.sin(a), y: down * Math.cos(a) - right * Math.sin(a) };
+    }
+    function onTilt(e) {
+      if (e.beta === null || e.gamma === null) return;                // a laptop with no sensor
+      if (!alive()) return removeEventListener('deviceorientation', onTilt);
+      const b = e.beta * Math.PI / 180, c = e.gamma * Math.PI / 180;
+      tilt.right = Math.cos(b) * Math.sin(c); tilt.down = Math.sin(b);
+      const to = toScreen(tilt.right, tilt.down);
+      tilt.on = true;
+      tilt.x += (to.x - tilt.x) * .3; tilt.y += (to.y - tilt.y) * .3;
+      tilt.level = -clamp(Math.atan2(tilt.x, Math.max(tilt.y, .3)), -1.2, 1.2);    // lying flat, it settles
+      // Down stays down, so the pit never empties over the poster. Sideways is stronger than life: a stacked pile needs a push.
+      engine.gravity.x = clamp(tilt.x * 4, -2.4, 2.4);
+      if (Math.abs(engine.gravity.x - tilt.wokeAt) > .04) { tilt.wokeAt = engine.gravity.x; wake(); }
+    }
+    // Moving the phone leaves the balls behind for a moment, so a shake throws them about
+    function onMove(e) {
+      const a = e.acceleration, all = e.accelerationIncludingGravity;
+      if (!tilt.on || !a || a.x === null || !all || !alive()) return;
+      const sign = (all.y - a.y) * tilt.down - (all.x - a.x) * tilt.right < 0 ? -1 : 1;    // iPhones report it the other way round
+      const p = toScreen(a.x * sign, -a.y * sign), size = Math.hypot(p.x, p.y);
+      if (size < 2) return;                         // hands are never quite still
+      const k = Math.min(1, 25 / size) * .055 * clamp((e.interval || 16) / STEP, .5, 4);
+      wake();
+      for (const b of balls) {
+        if (b.thrown || (held && held.ball === b)) continue;
+        const v = b.body.velocity;
+        M.Body.setVelocity(b.body, { x: clamp(v.x - p.x * k, -14, 14), y: clamp(v.y - p.y * k, -14, 14) });
+      }
+    }
+    function listen() { addEventListener('deviceorientation', onTilt); addEventListener('devicemotion', onMove); }
+    function startTilt() {
+      const kinds = [window.DeviceOrientationEvent, window.DeviceMotionEvent].filter(Boolean);
+      if (!kinds.length || !matchMedia('(pointer: coarse)').matches) return;
+      const asks = kinds.filter(k => typeof k.requestPermission === 'function');
+      if (!asks.length) return listen();
+      const ask = async () => (await Promise.all(asks.map(k => k.requestPermission()))).every(r => r === 'granted');
+      // Already allowed on this visit: no button. Not asked yet: Safari refuses without a tap.
+      ask().then(ok => { if (ok) listen(); }, () => {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'tilt-btn'; btn.textContent = 'Tilt to roll';
+        btn.addEventListener('click', async () => {
+          const ok = await ask().catch(() => false);
+          btn.remove();
+          if (ok) { listen(); say('Tilt your phone!'); track('tilt_on'); } else say('No problem. You can still throw them.');
+        });
+        stage.append(btn);
+      });
+    }
+
     const wake = () => balls.forEach(b => M.Sleeping.set(b.body, false));
     function removeBall(b) { M.Composite.remove(engine.world, b.body); balls = balls.filter(x => x !== b); wake(); }
     function pour(n, over = 1100) {
@@ -316,13 +371,15 @@
     }
 
     function step() {
+      // A thrown ball flies as if the phone were upright, so tilting never spoils a throw
+      if (engine.gravity.x) for (const b of balls) if (b.thrown) b.body.force.x -= b.body.mass * engine.gravity.x * engine.gravity.scale;
       M.Engine.update(engine, STEP);
       const t = target();
       for (const b of [...balls]) {
         const p = b.body.position, v = b.body.velocity;
         // the paint inside lags behind the ball, then rocks level again
-        b.swing += clamp(v.x - b.vx, -5, 5) * .035 + clamp(b.body.angularVelocity, -.4, .4) * .06 - b.slosh * .035;
-        b.swing *= .93; b.slosh = clamp(b.slosh + b.swing, -1.2, 1.2); b.vx = v.x;
+        b.swing += clamp(v.x - b.vx, -5, 5) * .035 + clamp(b.body.angularVelocity, -.4, .4) * .06 - (b.slosh - tilt.level) * .035;
+        b.swing *= .93; b.slosh = clamp(b.slosh + b.swing, tilt.level - 1.2, tilt.level + 1.2); b.vx = v.x;
         if (p.y > H + 300 || p.x < -300 || p.x > W + 300) { disarm(b); M.Body.setPosition(b.body, { x: rand(R, W - R), y: -UP - R }); M.Body.setVelocity(b.body, { x: 0, y: 0 }); }
         if (!b.thrown || (held && held.ball === b)) continue;
         // Pressure from the pile can steal speed as a ball leaves it: keep enough to reach the poster
@@ -354,7 +411,7 @@
       if (!alive()) { M.Engine.clear(engine); return; }
       requestAnimationFrame(loop);
       leftover = Math.min(leftover + t - (last || t), STEP * 4); last = t;
-      const moving = held || balls.some(b => !b.body.isSleeping || Math.abs(b.slosh) + Math.abs(b.swing) > .02);
+      const moving = held || balls.some(b => !b.body.isSleeping || Math.abs(b.slosh - tilt.level) + Math.abs(b.swing) > .02);
       while (leftover >= STEP) { if (moving) step(); leftover -= STEP; }
       if (moving) draw();
     }
@@ -556,7 +613,7 @@
     if (!calm) {
       engine = M.Engine.create({ enableSleeping: true });
       engine.gravity.y = 1.2; engine.positionIterations = 10; engine.velocityIterations = 8;
-      build(); hands(); pour(full()); requestAnimationFrame(loop);
+      build(); hands(); startTilt(); pour(full()); requestAnimationFrame(loop);
     }
     const ro = new ResizeObserver(() => {
       if (!alive()) return ro.disconnect();
@@ -568,7 +625,7 @@
       pour(full() - balls.length, 400); wake();
     });
     ro.observe(stage);
-    window.__throw = { get balls() { return balls; }, get splatting() { return splatting; }, target, get R() { return R; }, peel, filters };   // for tests
+    window.__throw = { get balls() { return balls; }, get splatting() { return splatting; }, target, get R() { return R; }, peel, filters, tilt };   // for tests
   }
 
   window.WDIDThrow = { init };

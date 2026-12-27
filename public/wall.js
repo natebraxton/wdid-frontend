@@ -2,6 +2,7 @@
 //
 // 1. Ball pit (home and random idea pages): loads throw.js.
 // 2. Share buttons.
+// 3. "Pick a date" (past prompts): loads calendar.js.
 (function () {
   const track = document.getElementById('track');
   const toastEl = document.getElementById('toast');
@@ -56,6 +57,15 @@
     if (!reduce.matches) await loadScript('/vendor/matter-0.20.0.min.js').catch(() => {});   // works without it, minus the balls
     await loadScript('/throw.js');
     if (wall.isConnected) WDIDThrow.init(wall);
+  }
+
+  const pick = wall.querySelector('.pick-date');
+  if (pick && window.HTMLDialogElement) {
+    pick.hidden = false;
+    pick.addEventListener('click', async () => {
+      try { await loadScript('/calendar.js'); await WDIDCalendar.open(); }
+      catch (e) { toast('Couldn’t open the calendar. Try again.'); }
+    });
   }
 
   if (window.WDIDArt) WDIDArt.init(wall);

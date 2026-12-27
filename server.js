@@ -118,6 +118,17 @@ app.get('/archive', async (req, res, next) => {
   }
 });
 
+// Every day so far, for the "Pick a date" calendar
+app.get('/archive/days', async (req, res, next) => {
+  try {
+    const data = await apiGet('/api/prompts?page=1&limit=1000', 300);
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json((data?.prompts || []).map(p => [p.date, p.background_color, pages.titleCaseChicago(p.prompt)]));
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get('/random', async (req, res, next) => {
   try {
     let prompt, empty = false;
