@@ -95,6 +95,27 @@
     for (const d of s.drops) { g.beginPath(); g.arc(x + Math.cos(d.a) * d.d * r, y + Math.sin(d.a) * d.d * r, d.r * r, 0, 7); g.fill(); }
   }
 
+  // ============================================
+  // TIME'S UP CHIME: three bubbles pop, then a little wooden tune hops up. All made here, no sound files.
+  // ============================================
+
+  function chime(ctx, at = ctx.currentTime + .05) {
+    const out = ctx.createGain(); out.gain.value = .5; out.connect(ctx.destination);
+    const tone = (from, to, t, peak, len) => {
+      const o = ctx.createOscillator(), v = ctx.createGain();
+      o.frequency.setValueAtTime(from, t); if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t + len * .7);
+      v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(peak, t + .008); v.gain.exponentialRampToValueAtTime(.0001, t + len);
+      o.connect(v); v.connect(out); o.start(t); o.stop(t + len + .02);
+    };
+    [[0, 280], [.13, 360], [.24, 460]].forEach(([t, f]) => tone(f, f * 2.6, at + t, .5, .1));
+    [[.46, 523], [.6, 659], [.74, 784], [.95, 659], [1.09, 1047]].forEach(([t, f], i) => {
+      const last = i === 4;
+      tone(f, f, at + t, .55, last ? .9 : .38); tone(f * 4, f * 4, at + t, .12, .07);     // a mallet's knock
+      if (last) tone(784, 784, at + t, .25, .8);
+    });
+    tone(420, 1300, at + 1.42, .4, .11);
+  }
+
   const frames = (ms, fn) => new Promise(done => {
     const t0 = performance.now();
     (function f(now) { const k = clamp((now - t0) / ms, 0, 1); fn(k); if (k < 1) requestAnimationFrame(f); else done(); })(t0);
@@ -181,7 +202,7 @@
       idea.querySelector('.share').dataset.shareText = `Can you draw ${next.text}? ✏️ #WDID`;
       $('.last').hidden = !past.length;
       live.textContent = `New idea: ${next.text}`;
-      restartTimer();
+      nextSession();
     }
     // The paint covers everything on the wall down to the floor, header too. Only the balls are in front.
     let splatting = false;
@@ -288,6 +309,7 @@
       return ball;
     }
     // ----- tilt: phones report how they're held. The balls roll that way and their paint stays level -----
+    let letGo = false;                              // a ball was just let go (startTilt)
     const tilt = { x: 0, y: 1, level: 0, wokeAt: 0, on: false };
     function toScreen(right, down) {                // the phone's own right and down, as the page is turned now
       const a = (window.orientation ?? (screen.orientation && screen.orientation.angle) ?? 0) * Math.PI / 180;
@@ -328,16 +350,31 @@
       const asks = kinds.filter(k => typeof k.requestPermission === 'function');
       if (!asks.length) return listen();
       const ask = async () => (await Promise.all(asks.map(k => k.requestPermission()))).every(r => r === 'granted');
-      // Already allowed on this visit: no button. Not asked yet: Safari refuses without a tap.
+      // Already allowed on this visit: nothing to ask. Not asked yet: Safari refuses without a tap, so it
+      // asks as the first throw leaves your finger. If Safari won't take that as a tap, a button does it.
       ask().then(ok => { if (ok) listen(); }, () => {
-        const btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'tilt-btn'; btn.textContent = 'Tilt to roll';
-        btn.addEventListener('click', async () => {
-          const ok = await ask().catch(() => false);
-          btn.remove();
-          if (ok) { listen(); say('Tilt your phone!'); track('tilt_on'); } else say('No problem. You can still throw them.');
-        });
-        stage.append(btn);
+        let btn = null;
+        const stop = () => { stage.removeEventListener('touchend', onThrow); stage.removeEventListener('click', onThrow); if (btn) btn.remove(); };
+        async function request() {
+          let ok;
+          try { ok = await ask(); } catch (e) { return addButton(); }
+          stop();
+          if (ok) { listen(); say('Tilt your phone!'); track('tilt_on'); }
+        }
+        function onThrow(e) {
+          if (e.type === 'click' ? !e.target.closest('.throw-btn') : !letGo) return;
+          letGo = false;
+          request();
+        }
+        function addButton() {
+          if (btn) return;
+          btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'tilt-btn'; btn.textContent = 'Tilt to roll';
+          btn.addEventListener('click', request);
+          stage.append(btn);
+        }
+        stage.addEventListener('touchend', onThrow);
+        stage.addEventListener('click', onThrow);
       });
     }
 
@@ -425,8 +462,9 @@
     }
     function hands() {
       stage.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || held || peel.open || e.target.closest('button, a, input, label, .dog-ear')) return;
-        const p = point(e), b = ballAt(p, e.pointerType === 'touch' ? 12 : 5);
+        const p = point(e), onHint = !!e.target.closest('a.throw-hint');    // a ball piled up over the hint can still be grabbed
+        if (e.button !== 0 || held || peel.open || (onHint ? !ballAt(p, 0) : e.target.closest('button, a, input, label, .dog-ear, dialog'))) return;
+        const b = ballAt(p, onHint ? 0 : e.pointerType === 'touch' ? 12 : 5);
         if (!b) {
           if (e.target !== pit) return;
           wake();                                   // a stomp on the floor
@@ -441,6 +479,9 @@
         held = { id: e.pointerId, ball: b, rope, t0: e.timeStamp, from: p, trail: [[e.timeStamp, p.x, p.y]] };   // the event's own time, so a slow frame can't spoil a throw
         stage.classList.add('holding');
       });
+      // Outside the pit a drag would scroll the page: not while it's holding a ball
+      stage.addEventListener('touchmove', e => { if (held && e.cancelable) e.preventDefault(); }, { passive: false });
+      stage.addEventListener('dragstart', e => { if (held) e.preventDefault(); });      // the hint is a link
       stage.addEventListener('pointermove', e => {
         if (!held) { if (e.pointerType === 'mouse') stage.classList.toggle('can-grab', !!ballAt(point(e), 5)); return; }
         if (e.pointerId !== held.id) return;
@@ -452,6 +493,7 @@
         if (!held || e.pointerId !== held.id) return;
         const h = held, p = point(e), t = e.timeStamp; held = null;
         M.Composite.remove(engine.world, h.rope); stage.classList.remove('holding');
+        letGo = e.type === 'pointerup';
         if (e.type === 'pointercancel') return;
         if (Math.hypot(p.x - h.from.x, p.y - h.from.y) < 10 && t - h.t0 < 350) return throwItself(h.ball);
         // It leaves with the speed of the last ~100ms of the hand. The short gap between the last
@@ -486,12 +528,15 @@
     stage.querySelectorAll('.throw-btn').forEach(b => b.addEventListener('click', e => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;       // the home page's is a link to /random
       e.preventDefault();
+      throwOne();
+    }));
+    function throwOne() {
       if (calm) return plainSwap();
       if (splatting || peel.open || balls.some(b => b.thrown)) return;
       const t = target(), pile = balls.filter(b => b.body.position.y > t.b);
       const fresh = pile.filter(b => C.wallColor(b.color) !== C.wallColor(now.color));    // a colour change shows best
       throwItself(pick(fresh.length ? fresh : pile.length ? pile : balls));
-    }));
+    }
     $('.last').addEventListener('click', () => {
       if (splatting || !past.length) return;
       setPrompt(past.pop(), false);
@@ -585,28 +630,124 @@
     idea.addEventListener('keydown', e => { if (e.key === 'Escape' && peel.open) { e.preventDefault(); peelTo(false); } });
     applyFilters();
 
-    // Timer: off, then each length in turn. A new idea starts it again.
-    const LENGTHS = [0, 30, 60, 120, 300, 600], timer = $('.timer-btn');
-    let secs = 0, tick = 0;
+    // ============================================
+    // TIMER: pick a length, then paint covers the screen and drains away as the time goes
+    // ============================================
+
+    const timer = $('.timer-btn'), LENGTHS = [[30, '30 sec'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min'], [1200, '20 min']];
     const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    function restartTimer() {
-      clearInterval(tick);
-      timer.classList.toggle('on', !!secs);
-      if (!secs) { timer.textContent = 'Timer'; timer.setAttribute('aria-label', 'Timer off. Press to set 30 seconds.'); return; }
-      timer.setAttribute('aria-label', `Timer: ${clock(secs)}. Press to change it.`);
-      const end = Date.now() + secs * 1000;
+    let secs = 0, again = false, readying = 0, tick = 0, awake = null, sound = null, picker = null, cover = null;
+
+    function dialog(cls, html) {
+      const box = document.createElement('dialog');
+      box.className = cls; box.innerHTML = html;
+      wall.append(box);                             // on the wall, so it has the prompt's colours
+      return box;
+    }
+    function pickLength() {
+      stopReadying();
+      if (!picker) {
+        picker = dialog('cal timer-pick', `<div class="cal-in"><div class="cal-head"><h2 id="tp-title">How long to draw?</h2></div>
+          <div class="tp-grid">${LENGTHS.map(([s, label]) => `<button type="button" data-secs="${s}">${label}</button>`).join('')}</div>
+          <button type="button" class="cal-close">Not now</button></div>`);
+        picker.setAttribute('aria-labelledby', 'tp-title');
+        picker.addEventListener('click', e => {
+          const b = e.target.closest('[data-secs]');
+          if (b) { secs = Number(b.dataset.secs); warmSound(); picker.close(); startTimer(); }
+          else if (e.target === picker || e.target.closest('.cal-close')) picker.close();
+        });
+      }
+      picker.querySelectorAll('[data-secs]').forEach(b => b.classList.toggle('was', Number(b.dataset.secs) === secs));
+      picker.showModal();
+    }
+    // Browsers only allow sound that a tap set up, so this runs on the tap that starts a session
+    function warmSound() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!sound && Ctx) sound = new Ctx();
+        if (sound && sound.state !== 'running') sound.resume().catch(() => {});
+      } catch (e) { sound = null; }
+    }
+    async function playChime() {
+      if (!sound) return;
+      try { if (sound.state !== 'running') await sound.resume(); chime(sound); } catch (e) { /* silent, then */ }
+    }
+    // Phones would go dark halfway through a drawing
+    async function keepAwake() {
+      try { const lock = await navigator.wakeLock.request('screen'); if (cover.open && tick) awake = lock; else lock.release(); } catch (e) { /* not offered */ }
+    }
+    const letSleep = () => { if (awake) awake.release().catch(() => {}); awake = null; };
+
+    function startTimer() {
+      if (!cover) {
+        cover = dialog('cover', `<div class="cover-in">
+          <p class="cover-clock" role="timer"></p>
+          <p class="cover-prompt" id="cover-prompt" hidden></p>
+          <div class="cover-btns">
+            <button type="button" class="big-btn cover-again">Throw another ball</button>
+            <button type="button" class="big-btn cover-see" aria-controls="cover-prompt"></button>
+            <button type="button" class="link cover-stop">Stop the timer</button>
+          </div></div>`);
+        cover.setAttribute('aria-label', 'Drawing timer');
+        const c = s => cover.querySelector(s);
+        c('.cover-see').addEventListener('click', () => { if (tick) showPrompt(c('.cover-prompt').hidden); else cover.close(); });
+        c('.cover-stop').addEventListener('click', () => cover.close());
+        c('.cover-again').addEventListener('click', () => { warmSound(); again = true; cover.close(); throwOne(); });
+        cover.addEventListener('close', () => { clearInterval(tick); tick = 0; letSleep(); });   // Escape too
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && tick) keepAwake(); });
+      }
+      if (window.WDIDRefs) window.WDIDRefs.close(false);
+      const face = cover.querySelector('.cover-clock'), end = Date.now() + secs * 1000;
+      cover.classList.remove('is-done');
+      cover.querySelector('.cover-prompt').textContent = now.text;
+      cover.querySelector('.cover-stop').hidden = false;
+      showPrompt(false);
       const show = () => {
         if (!alive()) return clearInterval(tick);
-        const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-        timer.textContent = clock(left);
-        if (!left) {
-          clearInterval(tick); timer.textContent = 'Time’s up!'; live.textContent = 'Time’s up!';
-          if (!calm) card.animate([0, -1.2, 1, -.8, .5, 0].map(d => ({ transform: `rotate(${d}deg)` })), { duration: 500 });
-        }
+        const ms = Math.max(0, end - Date.now());
+        face.textContent = clock(Math.ceil(ms / 1000));
+        cover.style.setProperty('--left', (ms / secs / 1000).toFixed(4));
+        if (ms) return;
+        clearInterval(tick); tick = 0; letSleep();
+        cover.classList.add('is-done');
+        face.textContent = 'Time’s up!';
+        live.textContent = 'Time’s up!';
+        showPrompt(false);
+        cover.querySelector('.cover-see').textContent = 'See the prompt again';
+        cover.querySelector('.cover-stop').hidden = true;
+        playChime();
+        track('timer_done', { seconds: secs });
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       };
-      show(); tick = setInterval(show, 250);
+      tick = setInterval(show, 200); show();
+      cover.showModal();
+      cover.querySelector('.cover-see').focus();
+      keepAwake();
+      track('timer_start', { seconds: secs });
     }
-    timer.addEventListener('click', () => { secs = LENGTHS[(LENGTHS.indexOf(secs) + 1) % LENGTHS.length]; restartTimer(); });
+    function showPrompt(on) {
+      cover.querySelector('.cover-prompt').hidden = !on;
+      const b = cover.querySelector('.cover-see');
+      b.textContent = on ? 'Hide the prompt' : 'See the prompt';
+      b.setAttribute('aria-expanded', String(on));
+    }
+
+    // After "Throw another ball" the new prompt gets a few seconds to be read, then the same time starts again
+    function stopReadying() { clearInterval(readying); readying = 0; timer.textContent = 'Timer'; timer.classList.remove('on'); }
+    function nextSession() {
+      if (!again && !readying) return;
+      again = false; stopReadying();
+      let n = 6;
+      live.textContent += `. The ${clock(secs)} timer starts in ${n} seconds.`;
+      const count = () => {
+        if (!alive()) return clearInterval(readying);
+        if (n && (splatting || peel.open || document.querySelector('.refs.is-open, dialog[open]'))) return;   // busy: wait
+        if (!n) { stopReadying(); return startTimer(); }
+        timer.textContent = `Starts in ${n--}`; timer.classList.add('on');
+      };
+      readying = setInterval(count, 1000); count();
+    }
+    timer.addEventListener('click', () => { if (readying) { stopReadying(); say('Timer off.'); } else pickLength(); });
 
     // ----- go -----
     if (stage.dataset.empty) plainSwap(); else stock();
@@ -628,5 +769,5 @@
     window.__throw = { get balls() { return balls; }, get splatting() { return splatting; }, target, get R() { return R; }, peel, filters, tilt };   // for tests
   }
 
-  window.WDIDThrow = { init };
+  window.WDIDThrow = { init, chime };
 })();

@@ -181,9 +181,9 @@ function olderFlyers(list, exclude, source) {
   return `
     <section class="older" aria-labelledby="older-h">
       <div class="older-head">
-        <h2 id="older-h" class="wall-heading">Older flyers</h2>
+        <h2 id="older-h" class="wall-heading">Past prompts</h2>
         <p class="tally">Missed one? Draw it now.</p>
-        <a class="paper-btn" href="/archive">All past prompts →</a>
+        <a class="paper-btn" href="/archive">See them all →</a>
       </div>
       <div class="paste-up${SIGNUP ? '' : ' no-signup'}">${items.join('')}
       </div>
@@ -238,7 +238,7 @@ function dayPage({ prompt, today, older, apiUrl }) {
             </div>
             <div class="type"><h1 id="prompt-title" tabindex="-1">${posterLines(text, 0.4, true)}</h1></div>
             <figure class="art" data-clarity-mask="true" hidden><img alt=""></figure>
-            <p class="drop-hint" aria-hidden="true">Drop it on the flyer!</p>
+            <p class="drop-hint" aria-hidden="true">Drop it on the poster!</p>
             <div class="meta">
               <input type="file" class="art-file" accept="image/*" tabindex="-1" aria-hidden="true" hidden>
               <button type="button" class="big-btn drew-btn" data-when="idle" hidden><img src="/pencil.png" alt="" width="30" height="30"><span>I drew it!</span></button>
@@ -364,7 +364,7 @@ function ideaPoster(prompt) {
                 <div class="meta">
                   <button type="button" class="big-btn throw-btn">Throw one for me</button>
                   ${REFS_BUTTON}
-                  <button type="button" class="link timer-btn" aria-label="Timer off. Press to set 30 seconds.">Timer</button>
+                  <button type="button" class="link timer-btn" aria-haspopup="dialog">Timer</button>
                   <button type="button" class="link share" data-share-text="${escapeHtml(`Can you draw ${text}? ✏️ #WDID`)}" data-share-url="${SITE_URL}/random">Share</button>
                   <button type="button" class="link last" hidden>↩ Last one</button>
                 </div>
@@ -445,7 +445,7 @@ function notFoundPage({ apiUrl, error = false }) {
     title: error ? 'Error | What Do I Draw?' : 'Not found | What Do I Draw?',
     description: 'Page not found.',
     path: '/404', apiUrl,
-    heading: error ? 'Something went wrong' : 'No flyer here',
+    heading: error ? 'Something went wrong' : 'No prompt here',
     html: `
             <p class="lead">${error ? 'We couldn’t load this page. Please try again in a minute.' : 'Somebody tore this one off the wall. If it’s a prompt, maybe its day hasn’t come yet.'}</p>
             <p><a class="paper-btn dark" href="/">See today’s prompt</a> <a class="paper-btn" href="/archive">Browse past prompts</a></p>`
