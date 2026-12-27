@@ -110,8 +110,27 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 54px; ma
 }
 .paper-btn.dark { background: var(--dark); color: #fff; }
 .paper-btn.off { opacity: .45; }
-.paper-btn.info { transform: rotate(1deg); }
+button.paper-btn { border: 0; cursor: pointer; }
+.pick-date { transform: rotate(1deg); background: var(--yellow); }
 .pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 50px; flex-wrap: wrap; }
+
+/* ---------- pick a date (calendar.js) ---------- */
+.cal { margin: auto; width: min(400px, calc(100vw - 24px)); max-height: none; border: 0; padding: 0; overflow: visible; background: var(--paper); color: var(--dark); box-shadow: 5px 9px 0 rgba(0,0,0,.25); transform: rotate(-.6deg); }
+.cal::backdrop { background: rgba(0,0,0,.5); }
+.cal-in { padding: 20px 18px 14px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.cal-head h2 { font-family: var(--marker); font-weight: 400; font-size: 23px; line-height: 1.3; background: var(--yellow); padding: 2px 12px 0; transform: rotate(-1.5deg); white-space: nowrap; }
+.cal-step { width: 46px; height: 46px; border: 2.5px solid var(--dark); background: none; font-size: 20px; font-weight: 800; cursor: pointer; }
+.cal-step:disabled { opacity: .25; cursor: default; }
+.cal-week, .cal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; }
+.cal-week { font-weight: 700; font-size: 14px; margin-bottom: 5px; }
+.cal-days { min-height: 289px; grid-auto-rows: 44px; }   /* room for six weeks, so the buttons don't move */
+.cal-days > * { display: grid; place-items: center; font-weight: 800; font-size: 17px; text-decoration: none; }
+.cal-days a { background: var(--shade); color: #fff; transition: transform .12s ease; }
+.cal-days a:hover { transform: scale(1.1) rotate(-3deg); }
+.cal-days span { color: #6f6d66; font-weight: 500; }
+.cal :focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
+.cal-close { display: block; margin: 6px auto 0; min-height: 44px; padding: 0 16px; background: none; border: 0; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 /* ---------- filter choices: icon chips on the wall behind the idea poster ---------- */
 .filters { --lab: 112px; --cols: 8; --cw: 112px; --ch: 82px; }
@@ -157,7 +176,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 54px; ma
 .foot nav { display: flex; gap: 22px; flex-wrap: wrap; }
 .foot nav a { color: #fff; font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }
 .foot nav a:hover { text-decoration: underline; }
-.wall-rule { font-family: var(--marker); color: var(--yellow); font-size: 18px; }
+.tagline { font-family: var(--marker); color: var(--yellow); font-size: 18px; }
 
 /* ---------- toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 200; background: var(--dark); color: #fff; padding: 14px 22px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,.3); width: max-content; max-width: calc(100% - 32px); text-align: center; }
@@ -214,6 +233,7 @@ main.random, main.home { display: block; max-width: none; padding: 0; }
 /* The idea poster peels up from the bottom (throw.js sets --p from 0 to 1) to show the filters on the wall */
 @property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
 .throw-stage .poster.idea { display: block; --p: 0; --keep: 74px; transition: --p .25s cubic-bezier(.3,.75,.25,1); }
+.throw-stage .poster.idea[hidden] { display: none; }   /* waits on the home page until the first throw; the display above would show it */
 .poster.idea.dropping { transition-duration: .2s; transition-timing-function: cubic-bezier(.5,0,.75,.4); }
 .poster.idea.dragging { transition: none; }
 .idea-card { position: absolute; inset: 0; z-index: 1; }
@@ -277,6 +297,10 @@ main.random, main.home { display: block; max-width: none; padding: 0; }
 .idea .last { margin-left: auto; }
 .throw-hint { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(var(--pit) - 32px); text-align: center; font-family: var(--marker); font-size: 26px; color: #fff; pointer-events: none; transition: opacity .4s; transform: rotate(-1.5deg); }
 .throw-hint.gone { opacity: 0; visibility: hidden; }
+/* iPhones ask before sharing motion, and only after a tap: this takes the hint's place after the first throw */
+.tilt-btn { position: absolute; z-index: 7; left: 28px; top: calc(100% - var(--pit) - 4px); display: none; min-height: 44px; border: 0; padding: 6px 14px; font-family: var(--marker); font-size: 17px; background: var(--paper); color: var(--dark); box-shadow: 2px 4px 0 rgba(0,0,0,.18); transform: rotate(-1.5deg); cursor: pointer; }
+.throw-hint.gone ~ .tilt-btn { display: block; }
+.splatting .tilt-btn, .filtering .tilt-btn { visibility: hidden; }
 a.throw-hint { width: max-content; margin: 0 auto; pointer-events: auto; text-decoration: none; }
 a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-underline-offset: 7px; }
 .pit { position: absolute; left: 0; right: 0; bottom: 0; height: var(--pit); touch-action: none; }
@@ -434,6 +458,8 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
   .signup-poster .signup-form input[type="email"] { flex: none; }
   .archive { padding-top: 36px; }
   .archive-head, .pager { padding: 0 16px; }
+  .pager { flex-wrap: nowrap; gap: 8px; }
+  .pager .paper-btn { font-size: 16px; padding: 10px 12px; white-space: nowrap; }
 }
 
 @media (max-width: 860px) {
@@ -451,19 +477,20 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
   .timer-btn.on { padding: 4px 8px !important; }
   .throw-hint { font-size: 20px; }
   .throw-stage .poster.idea { --keep: 58px; }
-  .filters { --ch: 68px; padding: calc(var(--keep) + 24px) 4px 10px; }
-  .f-head { gap: 6px 12px; margin-bottom: 12px; }
-  .f-sum { font-size: 15px; flex-basis: 100%; order: -1; }
+  .filters { --ch: clamp(54px, 7.6vh, 68px); padding: calc(var(--keep) + 22px) 4px 10px; }
+  .f-head { gap: 12px; margin-bottom: 8px; flex-wrap: nowrap; }
+  .f-sum { font-size: 14px; flex: 1 1 0; min-width: 0; }
   .f-head .f-reset { margin-left: auto; }
   .f-groups { gap: 10px; }
   .f-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .f-critters, .f-stuff { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .f-place { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .f-label { grid-column: 1 / -1; font-size: 18px; line-height: 1; margin-bottom: -2px; }
+  .f-label { grid-column: 1 / -1; font-size: 18px; line-height: 1.2; transform-origin: 0 100%; }
   .chip-face { gap: 4px; padding: 0; border-radius: 12px; }
   .chip-face svg { width: 28px; height: 28px; }
   .chip-text { font-size: 15.5px; letter-spacing: -.015em; }
   .done { font-size: 17px; padding: 6px 16px; }
+  .tilt-btn { left: 16px; font-size: 16px; }
   .peel-tab { right: 16px; font-size: 17px; min-height: 46px; padding: 8px 15px 8px 12px; }
   .idea .meta { padding-right: 30px; }
   .random .throw-hint { padding-right: 116px; font-size: 17px; }
@@ -473,6 +500,7 @@ a.throw-hint:hover { text-decoration: underline wavy var(--yellow) 2px; text-und
   /* "Adventure" is the longest chip label: keep it inside its chip on 375px phones */
   .f-row { gap: 5px; }
   .chip-text { font-size: 14px; letter-spacing: -.02em; }
+  .pager .paper-btn { font-size: 14px; padding: 11px 9px; }
   .poster .kicker { font-size: 16px; }
   .poster .kicker.past { font-size: 13px; }
   .poster .meta a.link { display: none; }

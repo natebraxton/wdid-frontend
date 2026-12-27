@@ -118,7 +118,7 @@ const FOOTER = `
         <a href="/ai-policy">How we use AI</a>
         <a href="https://cara.app/search?q=WDID" target="_blank" rel="noopener noreferrer">#WDID art on Cara</a>
       </nav>
-      <p class="wall-rule">Wall rule: human-made art only</p>
+      <p class="tagline">Blank page? Not today.</p>
     </footer>`;
 
 const TAPE = `<span class="tape" style="top:-14px;left:34px;--r:-6deg" aria-hidden="true"></span><span class="tape" style="top:-14px;right:40px;--r:5deg" aria-hidden="true"></span>`;
@@ -302,9 +302,9 @@ function archivePage({ data, wallHex, apiUrl }) {
         </div>
         <div class="paste-up">${prompts.map(miniFlyer).join('')}
         </div>
-        ${totalPages > 1 ? `<nav class="pager" aria-label="Archive pages">
+        ${totalPages > 1 ? `<nav class="pager" aria-label="Archive pages, page ${n} of ${totalPages}">
           ${n > 1 ? link(n - 1, '← Newer', 'prev') : '<span class="paper-btn off" aria-hidden="true">← Newer</span>'}
-          <span class="paper-btn info">Page ${n} of ${totalPages}</span>
+          <button type="button" class="paper-btn pick-date" aria-haspopup="dialog" hidden>Pick a date</button>
           ${n < totalPages ? link(n + 1, 'Older →', 'next') : '<span class="paper-btn off" aria-hidden="true">Older →</span>'}
         </nav>` : ''}
       </main>`;
