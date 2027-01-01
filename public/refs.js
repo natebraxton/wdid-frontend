@@ -176,12 +176,12 @@
     $('.refs-strip').replaceChildren(...Array.from({ length: 8 }, (_, i) => { const li = el('li', 'print blank'); li.style.setProperty('--shape', [1.4, .8, 1.3, 1][i % 4]); return li; }));
     try {
       const list = await photosFor(part.query);
-      if (now.run !== run) return;
+      if (!now || now.run !== run) return;   // closed, or another word was tapped
       strip(list);
       note.textContent = list.length ? '' : `No photos for “${part.label}” yet. Try More on Google.`;
       if (window.gtag) gtag('event', 'photo_reference', { word: part.query, count: list.length });
     } catch (error) {
-      if (now.run !== run) return;
+      if (!now || now.run !== run) return;   // closed, or another word was tapped
       strip([]);
       note.textContent = 'Couldn’t load photos. Check your connection, or try More on Google.';
     }
